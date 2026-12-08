@@ -12,6 +12,8 @@ type PoolDatabase = ReturnType<typeof createDatabase>["db"];
 type Transaction = Parameters<Parameters<PoolDatabase["transaction"]>[0]>[0];
 type Database = PoolDatabase | Transaction;
 
+const investmentIdPattern = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
 function exactAmount(value: string, allowZero = false): string {
   return formatCents(parseCents(value, allowZero));
 }
@@ -67,6 +69,33 @@ export async function closeInvestment(db: Database, householdId: string, investm
   });
 }
 
+export async function deleteInvestment(db: Database, householdId: string, investmentId: string) {
+  if (!investmentIdPattern.test(investmentId)) throw new WorkflowError("investment_unavailable");
+
+  return db.transaction(async (tx) => {
+    const target = and(eq(investments.householdId, householdId), eq(investments.id, investmentId));
+    // Block new foreign-key references while checking transfers and removing dependent rows.
+    const [investment] = await tx.select({ id: investments.id }).from(investments).where(target).for("update");
+    if (!investment) throw new WorkflowError("investment_unavailable");
+
+    const investmentMovements = and(eq(movements.householdId, householdId), eq(movements.investmentId, investmentId));
+    const [transfer] = await tx.select({ id: movements.id }).from(movements)
+      .where(and(investmentMovements, ne(movements.role, "external"))).limit(1);
+    if (transfer) throw new WorkflowError("investment_has_transfers");
+
+    const removedMovements = tx.$with("removed_movements").as(tx.delete(movements)
+      .where(and(investmentMovements, eq(movements.role, "external")))
+      .returning({ actionId: movements.actionId }));
+    await tx.with(removedMovements).delete(actions).where(and(eq(actions.householdId, householdId),
+      inArray(actions.id, tx.select({ actionId: removedMovements.actionId }).from(removedMovements))));
+    await tx.delete(valuationMarks).where(and(eq(valuationMarks.householdId, householdId), eq(valuationMarks.investmentId, investmentId)));
+    await tx.delete(investmentGroups).where(and(eq(investmentGroups.householdId, householdId), eq(investmentGroups.investmentId, investmentId)));
+    await tx.delete(investmentOwners).where(and(eq(investmentOwners.householdId, householdId), eq(investmentOwners.investmentId, investmentId)));
+    await tx.delete(investments).where(target);
+    return investment;
+  });
+}
+
 export async function getInvestmentChoices(db: Database, householdId: string) {
   const ownerRows = await db.select({ id: owners.id, label: owners.name }).from(owners)
     .where(eq(owners.householdId, householdId)).orderBy(asc(owners.name), asc(owners.id));
@@ -99,7 +128,7 @@ async function validateInvestmentAssociations(db: Database, input: CreateInvestm
 }
 
 export async function getInvestmentMetadata(db: Database, householdId: string, investmentId: string): Promise<InvestmentMetadata> {
-  if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(investmentId)) {
+  if (!investmentIdPattern.test(investmentId)) {
     throw new WorkflowError("investment_unavailable");
   }
   const [row] = await db.select().from(investments).where(and(
@@ -460,6 +489,7 @@ export function createPostgresPortfolioRepository(db: Database): PortfolioReposi
     getInvestmentMetadata: (householdId, investmentId) => getInvestmentMetadata(db, householdId, investmentId),
     getInvestmentChoices: (householdId) => getInvestmentChoices(db, householdId),
     closeInvestment: (householdId, investmentId, closedOn) => closeInvestment(db, householdId, investmentId, closedOn),
+    deleteInvestment: (householdId, investmentId) => deleteInvestment(db, householdId, investmentId),
     recordExternalAction: (input) => recordExternalAction(db, input),
     editExternalAction: (input) => editExternalAction(db, input),
     deleteExternalAction: ({ householdId, actionId }) => deleteExternalAction(db, householdId, actionId),

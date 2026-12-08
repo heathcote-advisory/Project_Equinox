@@ -56,6 +56,9 @@ export function createPortfolioService(repository: PortfolioRepository) {
       calendarDate(closedOn);
       return repository.closeInvestment(householdId, investmentId, closedOn);
     },
+    deleteInvestment(householdId: string, investmentId: string) {
+      return repository.deleteInvestment(householdId, investmentId);
+    },
     recordExternalAction(input: RecordExternalAction) {
       calendarDate(input.effectiveDate);
       return repository.recordExternalAction({ ...input, amount: positiveAmount(input.amount) });
