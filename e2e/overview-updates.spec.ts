@@ -31,7 +31,10 @@ test("Overview and Update Center integrate maintenance and fresh single/batch sa
   } })).status()).toBe(200);
   await page.goto("/?date=2026-10-01&range=1y");
   await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
-  await expect(page.locator(".page-heading .headline-number").getByText(/Valuation coverage is incomplete/)).toBeVisible();
+  await expect(page.locator(".page-heading .headline-number")).toHaveText(/\$[\d,]+\.\d{2}/);
+  await expect(page.getByRole("region", { name: "Valuation coverage" })).toContainText("Incomplete valuation coverage");
+  const missingHistory = await (await page.request.get("/api/history?investmentId=" + missing)).json();
+  expect(missingHistory.history.marks).toEqual([]);
   await page.getByText("Actual valuation dates and coverage", { exact: true }).click();
   await expect(page.getByText("Missing qualifying valuation").first()).toBeVisible();
   await expect(page.getByRole("region", { name: "Value over time" })).toBeVisible();

@@ -105,7 +105,7 @@ export const valuationMarks = pgTable("valuation_marks", {
 }, (t) => [
   unique("valuation_marks_investment_date").on(t.investmentId, t.asOfDate),
   foreignKey({ columns: [t.householdId, t.investmentId], foreignColumns: [investments.householdId, investments.id] }),
-  check("valuation_marks_nonnegative_values", sql`${t.grossValue} >= 0 and ${t.debt} >= 0`),
+  check("valuation_marks_nonnegative_debt", sql`${t.debt} >= 0`),
   check("valuation_marks_source", sql`${t.source} is null or ${t.source} in ('manual', 'import', 'system')`),
 ]);
 // Operational authentication state is separate from the financial domain model.

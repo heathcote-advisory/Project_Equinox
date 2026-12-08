@@ -28,17 +28,29 @@ export function parseCents(value: string, allowZero = false): bigint {
   if (!/^(0|[1-9]\d{0,15})(\.\d{1,2})?$/.test(value)) {
     throw new Error("Expected a nonnegative USD amount with at most two decimal places.");
   }
-  const [whole, fraction = ""] = value.split(".");
-  const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  const cents = decimalCents(value);
   if (!allowZero && cents === 0n) throw new Error("Amount must be positive.");
   return cents;
 }
 
-export function parseSignedCents(value: string): bigint {
+function decimalCents(value: string): bigint {
   const negative = value.startsWith("-");
-  const absolute = negative ? value.slice(1) : value;
-  const cents = parseCents(absolute, true);
+  const [whole, fraction = ""] = (negative ? value.slice(1) : value).split(".");
+  const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
   return negative ? -cents : cents;
+}
+
+/** A stored gross value is signed and must fit the valuation column. */
+export function parseGrossValueCents(value: string): bigint {
+  const negative = value.startsWith("-");
+  const cents = parseCents(negative ? value.slice(1) : value, true);
+  return negative ? -cents : cents;
+}
+
+/** Derived money can exceed the capacity of a single stored value. */
+export function parseSignedCents(value: string): bigint {
+  if (!/^-?(0|[1-9]\d*)(\.\d{1,2})?$/.test(value)) throw new Error("Expected exact USD cents.");
+  return decimalCents(value);
 }
 
 export function formatCents(cents: bigint): string {
@@ -48,7 +60,7 @@ export function formatCents(cents: bigint): string {
 }
 
 export function netValue(grossValue: string, debt: string): string {
-  return formatCents(parseCents(grossValue, true) - parseCents(debt, true));
+  return formatCents(parseGrossValueCents(grossValue) - parseCents(debt, true));
 }
 
 /** A transfer cancels when both linked investments are in the selected boundary. */

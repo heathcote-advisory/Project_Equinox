@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withEntryService } from "@/app/add/entry-data";
 import { WorkflowError } from "@/application/errors";
-import { assertCalendarDate, parseCents } from "@/domain/financial";
+import { assertCalendarDate, parseCents, parseGrossValueCents } from "@/domain/financial";
 import type { ValuationBatchRow } from "@/application/ports";
 
 type InputRow = { investmentId: string; operation: "create" | "replace"; grossValue: string; debt: string };
@@ -58,8 +58,10 @@ export async function POST(request: NextRequest) {
       continue;
     }
     seen.add(row.investmentId);
-    try { parseCents(row.grossValue.trim(), true); parseCents(row.debt.trim() || "0", true); }
-    catch { rowErrors[row.investmentId] = "Enter nonnegative gross value and debt with up to two decimal places."; }
+    try { parseGrossValueCents(row.grossValue.trim()); }
+    catch { rowErrors[row.investmentId] = "Enter a gross value with up to two decimal places."; continue; }
+    try { parseCents(row.debt.trim() || "0", true); }
+    catch { rowErrors[row.investmentId] = "Enter debt of zero or more, with up to two decimal places."; }
   }
   if (Object.keys(rowErrors).length) return NextResponse.json({ rowErrors }, { status: 400 });
   try {

@@ -1,0 +1,2 @@
+ALTER TABLE "valuation_marks" DROP CONSTRAINT "valuation_marks_nonnegative_values";--> statement-breakpoint
+ALTER TABLE "valuation_marks" ADD CONSTRAINT "valuation_marks_nonnegative_debt" CHECK ("valuation_marks"."debt" >= 0);

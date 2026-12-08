@@ -1,4 +1,4 @@
-import { assertCalendarDate, parseCents } from "@/domain/financial";
+import { assertCalendarDate, parseCents, parseGrossValueCents } from "@/domain/financial";
 import type { MetricResult } from "./contracts";
 
 export const classificationDimensions = ["assetClass", "accountType", "taxStatus", "liquidity", "institution"] as const;
@@ -17,6 +17,7 @@ export type SnapshotSources = { investments: AnalyticsInvestment[]; marks: Analy
 export type SnapshotScope = {
   investmentIds?: readonly string[]; ownerIds?: readonly string[]; customGroupIds?: readonly string[];
   classifications?: Partial<Record<ClassificationDimension, readonly string[]>>;
+  missingValuation?: "zero";
 };
 export type SnapshotMoney = { grossValueCents: bigint; debtCents: bigint; navCents: bigint };
 export type ConstituentSnapshot = {
@@ -41,12 +42,12 @@ function matches(investment: AnalyticsInvestment, scope: SnapshotScope): boolean
     });
 }
 
-function aggregate(constituents: readonly ConstituentSnapshot[]): SnapshotAggregate {
+function aggregate(constituents: readonly ConstituentSnapshot[], countMissingAsZero: boolean): SnapshotAggregate {
   const missingInvestmentIds = constituents.filter((item) => item.valuation.status !== "available")
     .map((item) => item.investment.id);
   const coverage = { selectedCount: constituents.length,
     valuedCount: constituents.length - missingInvestmentIds.length, missingInvestmentIds };
-  if (missingInvestmentIds.length) {
+  if (missingInvestmentIds.length && !countMissingAsZero) {
     return { coverage, totals: { status: "incomplete", reason: "missing_valuation", missingInvestmentIds } };
   }
   const value: SnapshotMoney = { grossValueCents: 0n, debtCents: 0n, navCents: 0n };
@@ -73,7 +74,7 @@ export function calculateSnapshot(sources: SnapshotSources, asOfDate: string, sc
       const mark = latest.get(investment.id);
       if (!mark) return { investment, valuation: { status: "incomplete", reason: "missing_valuation",
         missingInvestmentIds: [investment.id] } };
-      const grossValueCents = parseCents(mark.grossValue, true);
+      const grossValueCents = parseGrossValueCents(mark.grossValue);
       const debtCents = parseCents(mark.debt, true);
       // UTC midnight subtraction measures calendar days, unaffected by local DST.
       const ageDays = (Date.parse(asOfDate + "T00:00:00Z") - Date.parse(mark.asOfDate + "T00:00:00Z")) / 86_400_000;
@@ -82,7 +83,7 @@ export function calculateSnapshot(sources: SnapshotSources, asOfDate: string, sc
         grossValueCents, debtCents, navCents: grossValueCents - debtCents,
       } } };
     });
-  return { asOfDate, constituents, ...aggregate(constituents) };
+  return { asOfDate, constituents, ...aggregate(constituents, scope.missingValuation === "zero") };
 }
 
 function bucketIdentity(investment: AnalyticsInvestment, dimension: GroupingDimension): { key: string; label: string } {
@@ -116,6 +117,6 @@ export function groupSnapshot(snapshot: Snapshot, dimension: GroupingDimension):
   }
   return [...buckets].sort(([a], [b]) => a.localeCompare(b)).map(([key, bucket]) => ({
     key, label: bucket.label, investmentIds: bucket.constituents.map((item) => item.investment.id),
-    ...aggregate(bucket.constituents),
+    ...aggregate(bucket.constituents, snapshot.totals.status === "available"),
   }));
 }

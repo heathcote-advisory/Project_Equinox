@@ -1,4 +1,4 @@
-import { assertCalendarDate, parseCents } from "@/domain/financial";
+import { assertCalendarDate, parseCents, parseGrossValueCents } from "@/domain/financial";
 import { normalizeInvestmentName, type ClassificationDimension } from "@/domain/investment";
 import type { MigrationDataset, MigrationMapping, MigrationTarget, ValidationCode, ValidationFinding } from "./contracts";
 
@@ -56,7 +56,7 @@ export function validateMigration(dataset: MigrationDataset, mapping: MigrationM
         if (record.sourceInvestmentKey === record.destinationInvestmentKey) add("same_transfer_investment", key);
         activity(record.sourceInvestmentKey, record.effectiveDate, key); activity(record.destinationInvestmentKey, record.effectiveDate, key); break;
       case "valuation": {
-        date(record.asOfDate, key, "asOfDate"); money(record.grossValue, true, key, "grossValue"); money(record.debt, true, key, "debt"); activity(record.investmentKey, record.asOfDate, key);
+        date(record.asOfDate, key, "asOfDate"); check("invalid_money", key, "grossValue", () => parseGrossValueCents(record.grossValue)); money(record.debt, true, key, "debt"); activity(record.investmentKey, record.asOfDate, key);
         const dates = marks.get(record.investmentKey) ?? new Set<string>();
         if (dates.has(record.asOfDate)) add("duplicate_valuation", key);
         dates.add(record.asOfDate); marks.set(record.investmentKey, dates); break;
@@ -87,7 +87,9 @@ export function validateMigration(dataset: MigrationDataset, mapping: MigrationM
       } else check("invalid_money", key, "expected", () => {
         // Aggregated expectations can exceed one stored monetary column's capacity.
         if (typeof value !== "string" || !/^-?(0|[1-9]\d*)(\.\d{1,2})?$/.test(value)) throw new Error();
-        if (["grossValue", "debt", "contributions", "distributions"].includes(expectation.measure) && value.startsWith("-")) throw new Error();
+        const nonnegative = ["debt", "contributions", "distributions"].includes(expectation.measure)
+          || (expectation.measure === "historicalValue" && expectation.historicalComponent === "debt");
+        if (nonnegative && value.startsWith("-")) throw new Error();
       });
     } else if (!["missing", "not_computable"].includes(expectation.expected.status) || "value" in expectation.expected) add("invalid_expectation", key, "expected");
   }

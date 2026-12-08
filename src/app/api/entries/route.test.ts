@@ -98,14 +98,14 @@ describe("entry route", () => {
 
   it("keeps valuation creation and explicit correction separate", async () => {
     const base = { kind: "valuation", investmentId: "investment-a",
-      date: "2026-09-28", grossValue: "10.00", debt: "25.00" };
+      date: "2026-09-28", grossValue: "-10.00", debt: "25.00" };
     expect((await POST(post({ ...base, operation: "create" }))).status).toBe(200);
     expect(service.recordValuationMark).toHaveBeenCalledOnce();
     expect(service.replaceValuationMark).not.toHaveBeenCalled();
     expect((await POST(post({ ...base, operation: "replace" }))).status).toBe(200);
     expect(service.replaceValuationMark).toHaveBeenCalledOnce();
     expect(service.replaceValuationMark).toHaveBeenCalledWith(expect.objectContaining({
-      grossValue: "10.00", debt: "25.00", asOfDate: "2026-09-28",
+      grossValue: "-10.00", debt: "25.00", asOfDate: "2026-09-28",
     }));
   });
 

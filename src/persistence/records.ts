@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, gt, gte, inArray, lte, ne, or } from "drizzle-orm";
-import { assertCalendarDate, formatCents, parseCents, type Provenance } from "@/domain/financial";
+import { assertCalendarDate, formatCents, parseCents, parseGrossValueCents, type Provenance } from "@/domain/financial";
 import { WorkflowError } from "@/application/errors";
 import type { CreateInvestment, EditInvestment, InvestmentMetadata, EditExternalAction, EditTransfer, EditValuationMark, PortfolioRepository, ReplaceValuationMark, SaveValuationBatch, StoredMovement } from "@/application/ports";
 import type { createDatabase } from "./database";
@@ -16,6 +16,10 @@ const investmentIdPattern = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f
 
 function exactAmount(value: string, allowZero = false): string {
   return formatCents(parseCents(value, allowZero));
+}
+
+function exactGross(value: string): string {
+  return formatCents(parseGrossValueCents(value));
 }
 
 async function requireValidActivityDate(
@@ -212,7 +216,7 @@ export async function recordValuationMark(db: Database, input: {
   grossValue: string; debt?: string;
 } & Provenance) {
   assertCalendarDate(input.asOfDate);
-  const grossValue = exactAmount(input.grossValue, true);
+  const grossValue = exactGross(input.grossValue);
   const debt = exactAmount(input.debt ?? "0", true);
   return db.transaction(async (tx) => {
     await requireValidActivityDate(tx, input.householdId, input.investmentId, input.asOfDate);
@@ -234,7 +238,7 @@ export async function replaceValuationMark(db: Database, input: ReplaceValuation
   if ([input.grossValue, input.debt, input.source, input.sourceReference, input.notes]
     .every((value) => value === undefined)) throw new Error("A mark correction needs a changed field.");
   const [mark] = await db.update(valuationMarks).set({
-    grossValue: input.grossValue === undefined ? undefined : exactAmount(input.grossValue, true),
+    grossValue: input.grossValue === undefined ? undefined : exactGross(input.grossValue),
     debt: input.debt === undefined ? undefined : exactAmount(input.debt, true),
     source: input.source, sourceReference: input.sourceReference, notes: input.notes,
   }).where(and(
@@ -261,7 +265,7 @@ export async function editValuationMark(db: Database, input: EditValuationMark) 
       if (collision) throw new WorkflowError("mark_already_exists");
     }
     const [mark] = await tx.update(valuationMarks).set({ asOfDate: input.asOfDate,
-      grossValue: exactAmount(input.grossValue, true), debt: exactAmount(input.debt ?? "0", true),
+      grossValue: exactGross(input.grossValue), debt: exactAmount(input.debt ?? "0", true),
       source: input.source, sourceReference: input.sourceReference, notes: input.notes,
     }).where(and(whereMark, eq(valuationMarks.id, original.id))).returning();
     return mark;
@@ -339,11 +343,11 @@ export async function saveValuationBatch(db: Database, input: SaveValuationBatch
   assertCalendarDate(input.asOfDate);
   const rows = input.rows.map((row) => {
     if (row.operation === "create") return { ...row,
-      grossValue: exactAmount(row.grossValue, true), debt: exactAmount(row.debt ?? "0", true) };
+      grossValue: exactGross(row.grossValue), debt: exactAmount(row.debt ?? "0", true) };
     if ([row.grossValue, row.debt, row.source, row.sourceReference, row.notes]
       .every((value) => value === undefined)) throw new WorkflowError("empty_correction");
     return { ...row,
-      grossValue: row.grossValue === undefined ? undefined : exactAmount(row.grossValue, true),
+      grossValue: row.grossValue === undefined ? undefined : exactGross(row.grossValue),
       debt: row.debt === undefined ? undefined : exactAmount(row.debt, true) };
   });
   if (rows.length === 0) return [];

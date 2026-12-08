@@ -1,4 +1,4 @@
-import { assertCalendarDate, formatCents, netValue, parseCents, parseSignedCents } from "@/domain/financial";
+import { assertCalendarDate, formatCents, netValue, parseCents, parseGrossValueCents, parseSignedCents } from "@/domain/financial";
 import { normalizeInvestmentName } from "@/domain/investment";
 import { WorkflowError } from "./errors";
 import type { CreateInvestment, EditInvestment, EditExternalAction, EditTransfer, EditValuationMark, PortfolioRepository, RecordExternalAction, RecordTransfer, ReplaceValuationMark, SaveValuationBatch, WriteValuationMark } from "./ports";
@@ -13,6 +13,11 @@ function amount(value: string, allowZero = false) {
 const positiveAmount = (value: string) => amount(value);
 const nonnegativeAmount = (value: string) => amount(value, true);
 
+function signedGross(value: string) {
+  try { return formatCents(parseGrossValueCents(value)); }
+  catch { throw new WorkflowError("invalid_money"); }
+}
+
 function investmentMetadata<T extends CreateInvestment>(input: T): T {
   let name: string;
   try { name = normalizeInvestmentName(input.name); } catch { throw new WorkflowError("invalid_name", "name"); }
@@ -24,7 +29,7 @@ function investmentMetadata<T extends CreateInvestment>(input: T): T {
 
 function validatedMark(input: WriteValuationMark): WriteValuationMark {
   calendarDate(input.asOfDate);
-  return { ...input, grossValue: nonnegativeAmount(input.grossValue), debt: nonnegativeAmount(input.debt ?? "0") };
+  return { ...input, grossValue: signedGross(input.grossValue), debt: nonnegativeAmount(input.debt ?? "0") };
 }
 
 function validatedReplacement(input: ReplaceValuationMark): ReplaceValuationMark {
@@ -32,7 +37,7 @@ function validatedReplacement(input: ReplaceValuationMark): ReplaceValuationMark
   if ([input.grossValue, input.debt, input.source, input.sourceReference, input.notes]
     .every((value) => value === undefined)) throw new WorkflowError("empty_correction");
   return { ...input,
-    grossValue: input.grossValue === undefined ? undefined : nonnegativeAmount(input.grossValue),
+    grossValue: input.grossValue === undefined ? undefined : signedGross(input.grossValue),
     debt: input.debt === undefined ? undefined : nonnegativeAmount(input.debt),
   };
 }
@@ -93,7 +98,7 @@ export function createPortfolioService(repository: PortfolioRepository) {
     editValuationMark(input: EditValuationMark) {
       calendarDate(input.originalAsOfDate);
       calendarDate(input.asOfDate);
-      return repository.editValuationMark({ ...input, grossValue: nonnegativeAmount(input.grossValue),
+      return repository.editValuationMark({ ...input, grossValue: signedGross(input.grossValue),
         debt: nonnegativeAmount(input.debt ?? "0") });
     },
     deleteValuationMark(householdId: string, investmentId: string, asOfDate: string) {
@@ -131,7 +136,7 @@ export function createPortfolioService(repository: PortfolioRepository) {
       return { existing: withNet(context.existing), previous: withNet(context.previous) };
     },
     async previewValuationDelta(householdId: string, investmentId: string, asOfDate: string, grossValue: string, debt = "0") {
-      const currentNet = netValue(nonnegativeAmount(grossValue), nonnegativeAmount(debt));
+      const currentNet = netValue(signedGross(grossValue), nonnegativeAmount(debt));
       calendarDate(asOfDate);
       const context = await repository.getValuationContext(householdId, investmentId, asOfDate);
       const previous = context.previous && { ...context.previous, netValue: netValue(context.previous.grossValue, context.previous.debt) };
