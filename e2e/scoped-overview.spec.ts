@@ -110,10 +110,14 @@ test("canonical reporting scopes and context persist on desktop and phone", asyn
 
   await create("Missing", [ownerA], [groupA]);
   await page.goto("/?date=2026-10-01&owner=" + ownerA);
-  await expect(headline).toContainText("Valuation coverage is incomplete");
+  await expect(headline).toHaveText("$60.00");
+  await expect(page.getByRole("region", { name: "Valuation coverage" })).toContainText("Incomplete valuation coverage");
   await expect(page.getByText("1 of 2 investments valued", { exact: true })).toBeVisible();
   await open("investment=" + source + "&investment=" + destination, "$100.00", 2);
-  await entry({ kind: "valuation", operation: "replace", investmentId: source, date: "2026-10-01", grossValue: "20", debt: "40" });
+  await entry({ kind: "valuation", operation: "replace", investmentId: source, date: "2026-10-01", grossValue: "-5", debt: "15" });
   await open("investment=" + source, "−$20.00", 1);
+  await trend.getByLabel("Measure").selectOption("grossValueCents");
+  await expect(trend.locator(".headline-number")).toHaveText("−$5.00");
+  await expect(composition.locator(".headline-number")).toHaveText("−$20.00");
   await expect(page.getByText(/An acceptable annualized return could not be calculated/).first()).toBeVisible();
 });

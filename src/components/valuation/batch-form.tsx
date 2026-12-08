@@ -60,7 +60,7 @@ export function BatchFields({ investment, input, rowError, onUpdate }: BatchFiel
     <p id={errorId} className="field-error" role="alert">{rowError.message}</p>;
 
   return <div className="batch-fields"><div className="entry-field"><label htmlFor={`gross-${investment.id}`}>Gross value</label>
-    <input id={`gross-${investment.id}`} type="text" inputMode="decimal" placeholder="0.00" value={input.grossValue}
+    <input id={`gross-${investment.id}`} type="text" inputMode="text" placeholder="0.00" value={input.grossValue}
       aria-invalid={rowError?.field === "grossValue" || rowError?.field === "amounts"}
       aria-describedby={rowError?.field === "grossValue" || rowError?.field === "amounts" ? errorId : undefined}
       onChange={(event) => onUpdate(investment.id, { grossValue: event.target.value })} />{fieldError("grossValue")}</div>

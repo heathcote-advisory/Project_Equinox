@@ -17,7 +17,12 @@ export async function writeLegacyWorkbook(path: string) {
   );
   // Fractional cents are forbidden, but exact nonzero cents must survive every boundary.
   workbook.getWorksheet("Example Moves")!.getCell("E2").value = "5.01";
+  const marks = workbook.getWorksheet("Example Marks")!;
+  marks.getCell("D6").value = -2;
+  marks.getCell("E6").value = 3;
   const controls = workbook.getWorksheet("Example Controls")!;
+  controls.getCell("E2").value = "88.00";
+  controls.getCell("E3").value = "3.00";
   controls.getCell("E4").value = "85.00";
   controls.addRows([
     ["e-closed-moic", "i-c", "2026-01-01", "moic", 1.2],
@@ -26,6 +31,7 @@ export async function writeLegacyWorkbook(path: string) {
     ["e-no-coverage", "scope-all", "2024-12-31", "nav", 0],
     ["e-legacy-pnl", "scope-all", "2026-01-01", "pnl", -66, "legacy-value-change"],
     ["e-history-between", "scope-all", "2025-06-01", "historicalValue", 160],
+    ["e-signed-gross", "i-b", "2026-01-01", "grossValue", -2],
   ]);
   controls.getCell("F1").value = "Definition";
   await workbook.xlsx.writeFile(path);
@@ -35,7 +41,7 @@ export function legacyWorkbookMapping() {
   const mapping = structuredClone(originalMapping);
   const otherSheets = mapping.sheets.filter(s => s.kind !== "investment");
   const expectations = otherSheets.find(s => s.kind === "expectation")!;
-  expectations.lastRow = 16;
+  expectations.lastRow = 17;
   return {
     ...mapping, datasetId: "synthetic-legacy-v1",
     sheets: [

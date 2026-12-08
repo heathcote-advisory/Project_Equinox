@@ -10,9 +10,9 @@ For an investment at an as-of date:
 - **Investment debt** is debt directly linked to that investment.
 - **Net investment value (NAV)** = gross value - investment debt.
 
-Negative NAV is valid. A snapshot at calendar date D selects each investment's latest persisted mark with as-of date <= D. Never use a future mark or interpolate. Carry-forward is allowed, including for closed investments; closing does not synthesize a zero valuation. Preserve the actual mark date and derive age in calendar days relative to D. Values shown for any investment or aggregate must communicate the requested effective date and make constituent mark dates available.
+Negative gross value and NAV are valid. Linked debt remains nonnegative. A snapshot at calendar date D selects each investment's latest persisted mark with as-of date <= D. Never use a future mark or interpolate. Carry-forward is allowed, including for closed investments; closing does not synthesize a zero valuation. Preserve the actual mark date and derive age in calendar days relative to D. Values shown for any investment or aggregate must communicate the requested effective date and make constituent mark dates available.
 
-A selected investment with no qualifying mark has missing valuation coverage, not zero value. The aggregate is incomplete and has no numeric totals if any selected investment lacks a mark. Consumers can inspect available constituents but must not present their subtotal as the complete scope value. An empty selection is complete with zero totals and selectedCount = 0.
+A selected investment with no qualifying mark has missing valuation coverage. Overview portfolio totals count each such investment as zero for gross value, debt and NAV. The default applies at the reporting date, both period endpoints, the inception terminal date and each historical observation. The constituent stays missing and no valuation record is created. A recorded zero has an actual mark ID and date and counts as valued. Investment detail and source reconciliation require qualifying marks for valuation-dependent results. An empty selection has zero totals and complete coverage.
 
 **Household net worth** is a broader concept: all household assets minus all household liabilities. Equinox's investment NAV can contribute to household net worth, but the two terms are not interchangeable. Unless non-investment assets and liabilities are modeled, the product must not label aggregate investment NAV as household net worth.
 
@@ -28,7 +28,7 @@ Internal transfers are visible as investment-level movements but net to zero at 
 
 ## Profit and multiple
 
-For a period from startDate through endDate, beginning NAV is the snapshot at startDate and ending NAV is the snapshot at endDate. Period cash flows satisfy startDate < effectiveDate <= endDate. The same convention applies to P&L, NAV changes, and external-flow/performance decomposition. A same-day period contains no flows; a reversed range is invalid. Missing required endpoint valuation coverage makes the dependent metric incomplete.
+For a period from startDate through endDate, beginning NAV is the snapshot at startDate and ending NAV is the snapshot at endDate. Period cash flows satisfy startDate < effectiveDate <= endDate. The same convention applies to P&L, NAV changes, and external-flow/performance decomposition. A same-day period contains no flows; a reversed range is invalid. Where qualifying marks are required, missing endpoint coverage makes the dependent metric incomplete.
 
 - **P&L** = ending NAV + distributions during the period - contributions during the period - beginning NAV.
 - **Inception-to-date P&L**, where beginning NAV is zero, = current NAV + cumulative distributions - cumulative contributions.
@@ -48,7 +48,7 @@ Use these investor-perspective signs:
 
 - contributions are negative;
 - distributions are positive; and
-- the signed ending NAV is the terminal entry on the measurement date. It may be negative when investment-linked debt exceeds gross value.
+- the signed ending NAV is the terminal entry on the measurement date. It can be negative because of signed gross value, linked debt, or both.
 
 For a portfolio, combine all qualifying dated cash flows from included investments, cancel transfers only when both legs are inside the portfolio boundary, include a boundary-relative inflow or outflow when only one leg is inside, append aggregate ending NAV, and solve once. Never average or value-weight investment-level IRRs.
 
@@ -112,7 +112,7 @@ For ownership, sort stable owner IDs to form one deterministic owner-set bucket;
 
 Custom groups may overlap and select scopes by membership. Matching several groups still includes an investment once. Custom groups are not an additive breakdown dimension: separate overlapping group totals must not be presented as composition segments expected to sum to the household. Such a breakdown requires a future exclusivity/allocation model.
 
-Each bucket follows the same coverage rules as the aggregate. A bucket with missing marks is incomplete, while fully valued buckets may retain available totals. For complete snapshots, every supported additive breakdown reconciles gross value, debt, and NAV to the aggregate.
+Each bucket applies the same missing-valuation policy as the aggregate and retains its own coverage counts. Where qualifying marks are required, a bucket with missing marks is incomplete while fully valued buckets retain available totals. When the aggregate is available, every supported additive breakdown reconciles gross value, debt and NAV to it.
 
 ## Presentation-neutral result states
 
@@ -128,21 +128,21 @@ The shared MetricResult<T> contract is defined in src/domain/analytics/contracts
 
 Snapshot, cash-flow, and return queries share these result states. Never encode an unavailable result as zero, infinity, NaN, or an unexplained null.
 
-The authoritative calculateSnapshot path returns requested asOfDate, constituent investment metadata and valuation results, complete/incomplete totals, and coverage (selectedCount, valuedCount, missingInvestmentIds). Available constituents include markId, markAsOfDate, ageDays, grossValueCents, debtCents, and navCents. Staleness is derived at query time and never persisted.
+The authoritative calculateSnapshot path returns requested asOfDate, constituent investment metadata and valuation results, aggregate totals and independent coverage (selectedCount, valuedCount, missingInvestmentIds). Available constituents include markId, markAsOfDate, ageDays, grossValueCents, debtCents, and navCents. Staleness is derived at query time and never persisted.
 
 ## Cash-flow and change query outputs
 
 `classifyCashFlows` in `src/domain/analytics/cash-flow.ts` converts complete canonical logical actions into dated boundary-relative contributions/distributions using the shared `classifyTransfer` contract. Both transfer legs must be supplied before scope selection. Incomplete action shapes or disagreeing amounts fail rather than yielding partial totals. Canonical reads must include all actions and complete linked movements through the requested end/as-of date; repository failures reject the query instead of returning numeric results.
 
-The application `period` query returns beginning/ending snapshots, dated flows, exact cash-flow totals, and a `MetricResult<PeriodChange>`. Available change results include beginning NAV, ending NAV, NAV change, net external cash flow, investment performance effect, and P&L (equal to the performance effect). Incomplete change results contain no numeric value and identify the union of investments missing either endpoint; each snapshot retains its own coverage metadata. Cash-flow totals remain available independently of valuation coverage. An empty scope returns zero totals; a same-day period has zero flows and, when valued, zero change.
+The application `period` query returns beginning/ending snapshots, dated flows, exact cash-flow totals, and a `MetricResult<PeriodChange>`. Available change results include beginning NAV, ending NAV, NAV change, net external cash flow, investment performance effect, and P&L (equal to the performance effect). Where qualifying marks are required, incomplete change results contain no numeric value and identify the union of investments missing either endpoint; each snapshot retains its own coverage metadata. Cash-flow totals remain available independently of valuation coverage. An empty scope returns zero totals; a same-day period has zero flows and, when valued, zero change.
 
-The `inception` query includes all recorded actions with effectiveDate <= asOfDate. It returns cumulative contributions/distributions, net invested capital, the as-of snapshot, and a separate P&L result. Inception P&L assumes a zero opening NAV and complete recorded capital history; it cannot reconstruct capital omitted from canonical records. Missing ending marks leave cumulative capital totals available but P&L incomplete. Closed investments are retained; closure alone never substitutes a terminal zero mark. Partial realization, distributions exceeding contributions, and negative NAV remain ordinary exact-cent results.
+The `inception` query includes all recorded actions with effectiveDate <= asOfDate. It returns cumulative contributions/distributions, net invested capital, the as-of snapshot, and a separate P&L result. Inception P&L assumes a zero opening NAV and complete recorded capital history; it cannot reconstruct capital omitted from canonical records. Missing ending marks leave cumulative capital totals available. P&L is incomplete where qualifying marks are required. Closed investments are retained; closure alone never substitutes a terminal zero mark. Partial realization, distributions exceeding contributions, and negative NAV remain ordinary exact-cent results.
 
 The returns query reuses these dated flows for MOIC/XIRR. Cash-flow calculations and persistence do not format money or store mutable aggregate results.
 
 ## Inception return query and numerical policy
 
-The application `returns(householdId, asOfDate, scope)` query reads fresh canonical sources and delegates to `calculateReturns` in `src/domain/analytics/returns.ts`. It reuses `calculateInception` for scope selection, complete logical-action classification, cumulative totals, and the terminal snapshot. The output retains those exact-cent inputs and valuation dates alongside separate `moic` and `xirr` results. Missing terminal valuation coverage makes both returns incomplete, even when capital totals are available. Zero contributions with complete coverage makes MOIC unavailable. Empty scopes have unavailable returns.
+The application `returns(householdId, asOfDate, scope)` query reads fresh canonical sources and delegates to `calculateReturns` in `src/domain/analytics/returns.ts`. It reuses `calculateInception` for scope selection, complete logical-action classification, cumulative totals, and the terminal snapshot. The output retains those exact-cent inputs and valuation dates alongside separate `moic` and `xirr` results. Where qualifying marks are required, missing terminal valuation coverage makes both returns incomplete. Overview uses the same zero-default terminal NAV for both returns. Zero contributions makes MOIC unavailable. Empty scopes have unavailable returns.
 
 MOIC adds signed aggregate NAV and cumulative distributions in bigint cents, then divides by aggregate contributions as a floating-point ratio. Negative multiples are valid. XIRR signs the boundary-relative dated flows from the investor perspective and appends signed aggregate NAV on the requested measurement date, including when the selected terminal marks are older. Same-date cash flows and terminal NAV are netted exactly in bigint cents; zero date totals are removed before numerical conversion. Both signs on distinct dates are required. A zero stream or a stream confined to one date has no identifiable annualized return (`no_sign_change`).
 
@@ -160,7 +160,7 @@ The application exposes `valueSeries(householdId, startDate, endDate, scope)` an
 
 Historical sampling uses the sorted, deduplicated union of persisted valuation dates for investments selected by the existing snapshot scope. The date range is inclusive: `startDate <= observationDate <= endDate`. An observation shared by several investments creates one point. Unselected investments' dates never create points. Marks before `startDate` remain available for valuation alignment at later observations; future marks never participate. There is no interpolation, daily resampling, or synthetic endpoint. A same-day range returns that day's observation if present. A range with no selected observations, including an empty scope, returns `points: []`; this means no observations in the range, not a zero-valued portfolio. Call the snapshot query separately when a boundary value is needed.
 
-Value points are full snapshot outputs, including `asOfDate`, totals, coverage and constituents with actual mark dates and age in calendar days. Missing coverage leaves the point incomplete, with no numeric aggregate subtotal. Closed investments remain selected and older marks carry forward according to the same policy as headline snapshots.
+Value points are full snapshot outputs, including `asOfDate`, totals, coverage and constituents with actual mark dates and age in calendar days. Overview charts retain numeric aggregate values at observations with incomplete coverage. Where qualifying marks are required, incomplete points have no numeric total. Closed investments remain selected and older marks carry forward according to the same policy as headline snapshots.
 
 Composition points extend those same snapshots with `breakdown` and the response identifies `groupBy`. Supported dimensions are investment, asset class, account type, tax status, liquidity, institution and owner-set. Each complete point's segment gross value, debt and NAV sum exactly to that point's aggregate totals. Incomplete buckets retain their coverage; complete buckets can be inspected without implying a complete aggregate. Joint owners form one deterministic owner-set bucket. Current canonical classification and membership metadata applies to all historical points; historical classification changes are not modeled.
 

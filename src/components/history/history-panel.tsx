@@ -143,7 +143,7 @@ export function HistoryPanel({ initialInvestmentId = "" }: { initialInvestmentId
       {draft.kind === "valuation" ? <div className="entry-money-pair">
         {(["grossValue", "debt"] as const).map((field) => <div className="entry-field" key={field}>
           <label htmlFor={field}>{field === "grossValue" ? "Gross value" : "Linked debt"}</label>
-          <input id={field} type="text" inputMode="decimal" value={draft[field]} required
+          <input id={field} type="text" inputMode={field === "grossValue" ? "text" : "decimal"} value={draft[field]} required
             onChange={(event) => change(field, event.target.value)} /></div>)}</div> :
         <div className="entry-field"><label htmlFor="correct-amount">Positive amount</label>
           <input id="correct-amount" type="text" inputMode="decimal" value={draft.amount} required

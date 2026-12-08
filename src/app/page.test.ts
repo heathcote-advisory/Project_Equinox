@@ -44,24 +44,28 @@ describe("household Overview", () => {
     expect(html).toContain('dateTime="2022-01-01"');
     expect(html).toContain("Example market assets");
   });
-  it("does not display a partial portfolio as complete; cash flows survive missing endpoint coverage", async () => {
+  it("shows aggregate totals, charts and performance alongside incomplete coverage", async () => {
     sources.investments.push(investment(ids.missing, "Unvalued example"));
     const html = await home();
     expect(html).toContain("5 of 6 investments valued");
     expect(html).toContain("Incomplete valuation coverage");
     expect(html).toContain("Missing qualifying valuation");
-    expect(html).toContain("Beginning or ending valuation coverage is incomplete");
-    expect(html).not.toContain("$607.80");
+    expect(html).toContain("Period performance uses zero");
+    expect(html.match(/\$607\.80/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(html).toContain("Investments with missing valuations contribute zero to this total");
+    expect(html).not.toContain("Gaps indicate incomplete totals");
     expect(html).toContain("$288.00"); // Recorded period distributions still exist.
     expect(html).not.toContain("0.00×");
   });
-  it("handles no marks and unavailable returns without fabricating zero", async () => {
+  it("shows a zero aggregate with no marks while keeping missing rows and unsupported returns explicit", async () => {
     sources.marks = [];
+    sources.actions = sources.actions.filter((action) => action.kind === "contribution");
     const html = await home();
     expect(html).toContain("0 of 5 investments valued");
+    expect(html).toContain('class="headline-number"><span class="metric-number">$0.00');
     expect(html).toContain("No valuation observations in this range");
     expect(html).toContain("Valuation coverage is incomplete");
-    expect(html).not.toContain("0.00%");
+    expect(html).toContain("The dated cash flows do not support an annualized return");
   });
   it("retains negative household NAV and no-sign-change return states", async () => {
     sources.investments = sources.investments.filter((item) => item.id === ids.negative);

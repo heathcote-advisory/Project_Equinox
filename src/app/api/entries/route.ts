@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { WorkflowError } from "@/application/errors";
-import { assertCalendarDate, parseCents } from "@/domain/financial";
+import { assertCalendarDate, parseCents, parseGrossValueCents } from "@/domain/financial";
 import { withEntryService } from "@/app/add/entry-data";
 
 type FieldErrors = Record<string, string>;
@@ -35,8 +35,14 @@ function validate(input: EntryInput): FieldErrors {
   }
   for (const field of kind === "valuation" ? ["grossValue", "debt"] : ["amount"]) {
     const value = field === "debt" ? valuationDebt(input) : text(input, field);
-    try { parseCents(value, kind === "valuation"); }
-    catch { errors[field] = kind === "valuation" ? "Enter zero or more, with up to two decimal places." : "Enter an amount greater than zero, with up to two decimal places."; }
+    try {
+      if (field === "grossValue") parseGrossValueCents(value);
+      else parseCents(value, field === "debt");
+    } catch {
+      errors[field] = field === "grossValue" ? "Enter a signed value with up to two decimal places."
+        : field === "debt" ? "Enter zero or more, with up to two decimal places."
+        : "Enter an amount greater than zero, with up to two decimal places.";
+    }
   }
   if (kind === "valuation" && !["create", "replace"].includes(text(input, "operation"))) {
     errors.operation = "Choose whether to create or correct this mark.";

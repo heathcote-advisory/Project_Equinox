@@ -132,7 +132,7 @@ export async function parseWorkbook(path: string, mapping: unknown): Promise<{ d
           }
           case "contribution": case "withdrawal": dataset.records.push({...base,kind:section.kind,investmentKey:text("investmentKey")!,effectiveDate:date("effectiveDate"),amount:money("amount")}); break;
           case "transfer": dataset.records.push({...base,kind:"transfer",sourceInvestmentKey:text("sourceInvestmentKey")!,destinationInvestmentKey:text("destinationInvestmentKey")!,effectiveDate:date("effectiveDate"),amount:money("amount")}); break;
-          case "valuation": dataset.records.push({...base,kind:"valuation",investmentKey:text("investmentKey")!,asOfDate:date("asOfDate"),grossValue:money("grossValue"),debt:money("debt")}); break;
+          case "valuation": dataset.records.push({...base,kind:"valuation",investmentKey:text("investmentKey")!,asOfDate:date("asOfDate"),grossValue:money("grossValue",true),debt:money("debt")}); break;
           case "scope": dataset.scopes.push({...base,investmentKeys:list("investmentKeys")}); break;
           case "expectation": {
             const historicalComponent = text("historicalComponent",true);
@@ -152,7 +152,7 @@ export async function parseWorkbook(path: string, mapping: unknown): Promise<{ d
                 else if (measure === "moic" || measure === "xirr") {
                   if (typeof raw !== "number" || !Number.isFinite(raw)) throw new CellError("unsupported_cell");
                   expected = {status:"available",value:raw};
-                } else expected = {status:"available",value:normalizeWorkbookMoney(raw,["nav","pnl","historicalValue"].includes(measure),true)};
+                } else expected = {status:"available",value:normalizeWorkbookMoney(raw,["grossValue","nav","pnl"].includes(measure) || (measure === "historicalValue" && historicalComponent !== "debt"),true)};
               }
             } catch (error) {
               const ref = section.fields.expected;

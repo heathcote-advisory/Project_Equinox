@@ -53,31 +53,37 @@ test("external flows and one linked transfer can be corrected and deleted", asyn
   await expect(historyItem(page, "Transfer out", "2026-01-12")).toHaveCount(0);
 });
 
-test("negative net value remains a mark and same-date correction is explicit", async ({ page }) => {
+test("negative gross and linked debt survive entry and explicit corrections", async ({ page }) => {
   await page.goto("/add/valuation");
   await page.getByLabel("As-of date").fill("2026-02-10");
   await page.getByLabel("Investment", { exact: true }).selectOption({ label: "Sample Property Investment" });
-  await page.getByLabel("Gross investment value").fill("100.00");
+  await page.getByLabel("Gross investment value").fill("-100.00");
   await page.getByLabel("Investment-linked debt").fill("150.00");
-  await expect(page.getByLabel("Valuation preview")).toContainText("−$50.00");
+  await expect(page.getByLabel("Valuation preview")).toContainText("−$250.00");
   await page.getByRole("button", { name: "Save valuation mark" }).click();
   await expect(page.getByText("Valuation saved", { exact: true })).toBeVisible();
   await openHistory(page, "Sample Property Investment");
-  await expect(historyItem(page, "Valuation mark", "2026-02-10")).toContainText("−$50.00");
+  await expect(historyItem(page, "Valuation mark", "2026-02-10")).toContainText("−$250.00");
+  await expect(historyItem(page, "Valuation mark", "2026-02-10")).toContainText("Gross −$100.00 · Debt $150.00");
   await expect(historyItem(page, "Contribution", "2026-02-10")).toHaveCount(0);
 
   await page.goto("/add/valuation");
   await page.getByLabel("As-of date").fill("2026-02-10");
   await page.getByLabel("Investment", { exact: true }).selectOption({ label: "Sample Property Investment" });
   await expect(page.getByText("Existing mark on 2026-02-10")).toBeVisible();
-  await page.getByLabel("Gross investment value").fill("120.00");
-  await expect(page.getByLabel("Valuation preview")).toContainText("−$30.00");
+  await page.getByLabel("Gross investment value").fill("-120.00");
+  await expect(page.getByLabel("Valuation preview")).toContainText("−$270.00");
   await page.getByRole("button", { name: "Correct existing mark" }).click();
   await expect(page.getByText("Valuation corrected", { exact: true })).toBeVisible();
   await openHistory(page, "Sample Property Investment");
   const mark = historyItem(page, "Valuation mark", "2026-02-10");
-  await expect(mark).toContainText("−$30.00");
-  await expect(mark).toContainText("Debt $150.00");
+  await expect(mark).toContainText("−$270.00");
+  await expect(mark).toContainText("Gross −$120.00 · Debt $150.00");
+  await mark.getByRole("button", { name: "Edit or delete" }).click();
+  await page.getByLabel("Gross value", { exact: true }).fill("-125.50");
+  await page.getByRole("button", { name: "Save correction" }).click();
+  await expect(mark).toContainText("−$275.50");
+  await expect(mark).toContainText("Gross −$125.50 · Debt $150.00");
   await mark.getByRole("button", { name: "Edit or delete" }).click();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Delete entry" }).click();
@@ -102,13 +108,16 @@ test("batch failure is atomic, keeps inputs, and requires explicit replacement",
   await page.goto("/valuations/batch");
   await page.getByLabel("Shared as-of date").fill("2026-04-11");
   await batchRow(page, "Sample Market Account").getByLabel("Gross value").fill("1000.00");
-  await batchRow(page, "Sample Retirement Account").getByLabel("Gross value").fill("800.00");
+  const signed = batchRow(page, "Sample Retirement Account");
+  await signed.getByLabel("Gross value").fill("-800.00");
+  await signed.getByLabel("Linked debt").fill("25.50");
   await page.getByRole("button", { name: "Save entered marks" }).click();
   await expect(page.getByText("2 valuation marks saved for 2026-04-11.")).toBeVisible();
   await openHistory(page, "Sample Market Account");
   await expect(historyItem(page, "Valuation mark", "2026-04-11")).toContainText("$1,000.00");
   await openHistory(page, "Sample Retirement Account");
-  await expect(historyItem(page, "Valuation mark", "2026-04-11")).toContainText("$800.00");
+  await expect(historyItem(page, "Valuation mark", "2026-04-11")).toContainText("−$825.50");
+  await expect(historyItem(page, "Valuation mark", "2026-04-11")).toContainText("Gross −$800.00 · Debt $25.50");
 
   await page.goto("/valuations/batch");
   await page.getByLabel("Shared as-of date").fill("2026-04-11");

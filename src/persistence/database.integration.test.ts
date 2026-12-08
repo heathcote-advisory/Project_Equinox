@@ -344,24 +344,26 @@ describe("PostgreSQL persistence", () => {
     ] })).rejects.toThrow();
     expect(await db.select().from(valuationMarks).where(eq(valuationMarks.investmentId, a.id))).toHaveLength(0);
     const saved = await service.saveValuationBatch({ householdId: home.id, asOfDate: "2026-07-01", rows: [
-      { operation: "create", investmentId: a.id, grossValue: "10", debt: "12" },
+      { operation: "create", investmentId: a.id, grossValue: "-10", debt: "12" },
       { operation: "replace", investmentId: b.id, grossValue: "30" },
     ] });
     expect(saved).toHaveLength(2);
     expect(saved[1].id).toBe(old.id);
     const latest = await service.getLatestValuationMarks(home.id);
     expect(latest).toEqual(expect.arrayContaining([
-      expect.objectContaining({ investmentId: a.id, netValue: "-2.00" }),
+      expect.objectContaining({ investmentId: a.id, grossValue: "-10.00", debt: "12.00", netValue: "-22.00" }),
       expect.objectContaining({ investmentId: b.id, netValue: "5.00" }),
     ]));
     const corrected = await service.editValuationMark({ householdId: home.id, investmentId: b.id,
-      originalAsOfDate: "2026-06-01", asOfDate: "2026-06-02", grossValue: "8", debt: "12" });
+      originalAsOfDate: "2026-06-01", asOfDate: "2026-06-02", grossValue: "-8", debt: "12" });
     expect(corrected.id).toBe(prior.id);
+    await expect(db.update(valuationMarks).set({ debt: "-0.01" })
+      .where(eq(valuationMarks.id, prior.id))).rejects.toThrow();
     await expect(service.editValuationMark({ householdId: home.id, investmentId: b.id,
       originalAsOfDate: "2026-06-02", asOfDate: "2026-07-01", grossValue: "9", debt: "0" }))
       .rejects.toMatchObject({ code: "mark_already_exists" });
     expect((await service.getInvestmentHistory(home.id, b.id)).marks).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: prior.id, asOfDate: "2026-06-02", netValue: "-4.00" }),
+      expect.objectContaining({ id: prior.id, asOfDate: "2026-06-02", grossValue: "-8.00", debt: "12.00", netValue: "-20.00" }),
       expect.objectContaining({ id: old.id, asOfDate: "2026-07-01", netValue: "5.00" }),
     ]));
     await expect(deleteValuationMark(db, home.id, a.id, "2026-7-1")).rejects.toThrow();

@@ -46,14 +46,14 @@ describe("batch valuation route", () => {
       .mockResolvedValueOnce({ existing: { id: "mark-1" }, previous: null });
     const response = await POST(post([
       { investmentId: "example-a", operation: "create", grossValue: "100.00", debt: "0" },
-      { investmentId: "example-b", operation: "replace", grossValue: "50.00", debt: "75.00" },
+      { investmentId: "example-b", operation: "replace", grossValue: "-50.00", debt: "75.00" },
     ]));
     expect(response.status).toBe(200);
     expect(service.saveValuationBatch).toHaveBeenCalledOnce();
     expect(service.saveValuationBatch).toHaveBeenCalledWith({ householdId: "synthetic-household",
       asOfDate: "2026-09-28", rows: [
         expect.objectContaining({ investmentId: "example-a", operation: "create", grossValue: "100.00" }),
-        expect.objectContaining({ investmentId: "example-b", operation: "replace", debt: "75.00" }),
+        expect.objectContaining({ investmentId: "example-b", operation: "replace", grossValue: "-50.00", debt: "75.00" }),
       ] });
   });
 
@@ -81,7 +81,7 @@ describe("batch valuation route", () => {
   it("rejects invalid money in any row without mutation", async () => {
     const response = await POST(post([
       { investmentId: "example-a", operation: "create", grossValue: "100", debt: "" },
-      { investmentId: "example-b", operation: "create", grossValue: "-1", debt: "" },
+      { investmentId: "example-b", operation: "create", grossValue: "-1", debt: "-0.01" },
     ]));
     expect(response.status).toBe(400);
     expect(service.saveValuationBatch).not.toHaveBeenCalled();

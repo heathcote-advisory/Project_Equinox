@@ -36,6 +36,13 @@
       "idx": 4,
       "when": 1790525408352,
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796748483483,
+      "tag": "0005_signed_valuation_gross",
+      "breakpoints": true
     }
   ]
 }

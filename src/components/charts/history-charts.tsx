@@ -9,8 +9,10 @@ import { compositionData, groupings, measures, trendData, visiblePoints,
   type CompositionSeries, type Measure, type Range, type ValueSeries } from "./model";
 
 function Coverage({ point }: { point: Snapshot }) {
-  return <div className="metric-context"><p>{point.totals.status === "available" ? "Complete valuation coverage" : "Incomplete valuation coverage"}
+  const missing = point.coverage.missingInvestmentIds.length > 0;
+  return <div className="metric-context"><p>{missing ? "Incomplete valuation coverage" : "Complete valuation coverage"}
     {" · "}{point.coverage.valuedCount} of {point.coverage.selectedCount} investments valued</p>
+    {missing && point.totals.status === "available" && <p>Investments with missing valuations contribute zero to this total.</p>}
     <details><summary>Constituent valuation dates</summary><ul>
       {point.constituents.map(({ investment, valuation }) => <li key={investment.id}>{investment.name}:{" "}
         {valuation.status === "available" ? <><time dateTime={valuation.value.markAsOfDate}>{formatDate(valuation.value.markAsOfDate)}</time>
@@ -38,7 +40,7 @@ function Inspector({ points, endDate, title, summary, series, controls, onPoint 
       <label className="chart-date-control" htmlFor={id}>Inspect recorded date
         <select id={id} value={point.asOfDate} onChange={(event) => setDate(event.target.value)}>
           {points.map((item) => <option key={item.asOfDate} value={item.asOfDate}>{formatDate(item.asOfDate)}
-            {item.totals.status !== "available" ? " · incomplete" : ""}</option>)}
+            {item.coverage.missingInvestmentIds.length > 0 ? " · incomplete coverage" : ""}</option>)}
         </select>
       </label>
       <p className="metric-context">Hover or drag horizontally to inspect. Swipe vertically to scroll.
@@ -103,7 +105,9 @@ export function CompositionChart({ seriesByGrouping }: {
             style={{ backgroundColor: "var(--chart-series-" + (index % 8 + 1) + ")" }} />{index + 1}. {segment.label}</dt>
             <dd>{bucket ? <MetricValue result={bucket.totals.status === "available"
               ? { status: "available", value: bucket.totals.value.navCents } : bucket.totals} format={formatMoney} />
-              : "Not in scope on this date"}</dd></div>;
+              : "Not in scope on this date"}
+              {bucket?.totals.status === "available" && bucket.coverage.missingInvestmentIds.length > 0 &&
+                <span className="metric-context"> · {bucket.coverage.valuedCount}/{bucket.coverage.selectedCount} valued</span>}</dd></div>;
         })}</dl></>;
     }} />;
 }

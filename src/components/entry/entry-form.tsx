@@ -253,7 +253,7 @@ export function EntryForm({ kind, initialInvestmentId = "", initialDate, returnT
             <div className="entry-field">
               <label htmlFor="grossValue">Gross investment value</label>
               <div className="money-input"><span aria-hidden="true">$</span><input id="grossValue" type="text"
-                inputMode="decimal" value={grossValue} onChange={(event) => setGrossValue(event.target.value)}
+                inputMode="text" value={grossValue} onChange={(event) => setGrossValue(event.target.value)}
                 placeholder="0.00" required aria-invalid={Boolean(errors.grossValue)}
                 aria-describedby={errors.grossValue ? "grossValue-error" : undefined} /></div>
               {inputError(errors, "grossValue")}

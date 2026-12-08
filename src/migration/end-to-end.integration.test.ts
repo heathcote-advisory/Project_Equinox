@@ -88,7 +88,7 @@ it("completes the legacy workbook -> CLI -> canonical analytics -> reconciliatio
   const inspected = await report("inspect");
   expect(inspected.findings).toEqual([]);
   expect(inspected.dataset.records).toHaveLength(15);
-  expect(inspected.dataset.expectations).toHaveLength(15);
+  expect(inspected.dataset.expectations).toHaveLength(16);
   const before = await exportCanonical();
   expect(await run("preflight")).toBe(0);
   expect(await report("preflight")).toMatchObject({
@@ -126,7 +126,7 @@ it("completes the legacy workbook -> CLI -> canonical analytics -> reconciliatio
     expect.objectContaining({ investmentId: manifest.ids["i-b"], role: "destination", direction: "in", amount: "5.01" }),
   ]));
   expect(bundle.data.marks.find(m => m.id === manifest.ids["v-b1"])).toMatchObject({
-    investmentId: manifest.ids["i-b"], grossValue: "4.00", debt: "9.00", asOfDate: "2026-01-01",
+    investmentId: manifest.ids["i-b"], grossValue: "-2.00", debt: "3.00", asOfDate: "2026-01-01",
   });
   expect(bundle.data.marks.find(m => m.id === manifest.ids["v-a0"])?.asOfDate).toBe("2025-01-01");
   expect(new Set(bundle.data.marks.map(m => `${m.investmentId}/${m.asOfDate}`)).size).toBe(6);
@@ -149,15 +149,15 @@ it("completes the legacy workbook -> CLI -> canonical analytics -> reconciliatio
   const series = await analytics.valueSeries(householdId, "2025-01-01", "2026-01-01");
   expect(series.points.map(p => ({ date: p.asOfDate, totals: p.totals }))).toEqual([
     { date: "2025-01-01", totals: { status: "available", value: { grossValueCents: 16000n, debtCents: 0n, navCents: 16000n } } },
-    { date: "2026-01-01", totals: { status: "available", value: { grossValueCents: 9400n, debtCents: 900n, navCents: 8500n } } },
+    { date: "2026-01-01", totals: { status: "available", value: { grossValueCents: 8800n, debtCents: 300n, navCents: 8500n } } },
   ]);
 
   expect(await run("reconcile")).toBe(2);
   const comparisons = (await report("reconcile")).results as ReconciliationRecord[];
-  expect(comparisons).toHaveLength(15);
+  expect(comparisons).toHaveLength(16);
   expect(comparisons.filter(r => r.status === "match").map(r => r.sourceKey).sort()).toEqual([
     "e-closed-moic", "e-closed-xirr", "e-debt", "e-gross", "e-history", "e-history-between",
-    "e-in", "e-moic", "e-nav", "e-negative", "e-out", "e-pnl",
+    "e-in", "e-moic", "e-nav", "e-negative", "e-out", "e-pnl", "e-signed-gross",
   ]);
   expect(comparisons.find(r => r.sourceKey === "e-missing")).toMatchObject({ status: "source_unavailable", source: { status: "missing" } });
   expect(comparisons.find(r => r.sourceKey === "e-no-coverage")).toMatchObject({ status: "equinox_unavailable", equinox: { status: "incomplete", reason: "missing_valuation" } });

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withEntryService } from "@/app/add/entry-data";
 import { WorkflowError } from "@/application/errors";
-import { assertCalendarDate, parseCents } from "@/domain/financial";
+import { assertCalendarDate, parseCents, parseGrossValueCents } from "@/domain/financial";
 
 const unavailable = { formError: "History is unavailable right now. Please try again." };
 function text(input: Record<string, unknown>, key: string) {
@@ -46,12 +46,16 @@ async function mutate(request: NextRequest, remove: boolean) {
   if (!remove) {
     try {
       assertCalendarDate(date);
-      parseCents(text(input, kind === "valuation" ? "grossValue" : "amount"), kind === "valuation");
-      if (kind === "valuation") parseCents(text(input, "debt") || "0", true);
+      if (kind === "valuation") {
+        parseGrossValueCents(text(input, "grossValue"));
+        parseCents(text(input, "debt") || "0", true);
+      } else {
+        parseCents(text(input, "amount"));
+      }
       if (kind === "transfer" && (!text(input, "sourceInvestmentId") || !text(input, "destinationInvestmentId") ||
         text(input, "sourceInvestmentId") === text(input, "destinationInvestmentId"))) throw new Error();
       if (text(input, "notes").length > 2000 || text(input, "sourceReference").length > 200) throw new Error();
-    } catch { return NextResponse.json({ formError: "Review the date, investments, and nonnegative values before saving." }, { status: 400 }); }
+    } catch { return NextResponse.json({ formError: "Review the date, investments, and amounts before saving." }, { status: 400 }); }
   }
   try {
     const result = await withEntryService(async ({ householdId, service }) => {

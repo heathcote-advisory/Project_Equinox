@@ -37,8 +37,8 @@ export function Overview({ data, range, selection = {}, choices }: {
     </section>
     <section className="overview-coverage" aria-label="Valuation coverage">
       <p><strong>{snapshot.coverage.valuedCount} of {snapshot.coverage.selectedCount} investments valued</strong>
-        {snapshot.totals.status !== "available" && " · Incomplete valuation coverage"}</p>
-      {snapshot.totals.status !== "available" && <p>Aggregate value is unavailable until every investment in scope has a qualifying valuation. Available investments are shown individually.</p>}
+        {snapshot.coverage.missingInvestmentIds.length > 0 && " · Incomplete valuation coverage"}</p>
+      {snapshot.coverage.missingInvestmentIds.length > 0 && <p>Investments with missing valuations contribute zero to aggregate values.</p>}
       <details className="investment-disclosure"><summary>Actual valuation dates and coverage</summary>
         <ul className="coverage-list">{investments.map(({ investment, valuation }) => <li key={investment.id}>
           <Link href={"/investments/" + encodeURIComponent(investment.id) + "?date=" + date}>{investment.name}</Link>
@@ -70,7 +70,8 @@ export function Overview({ data, range, selection = {}, choices }: {
         <div><dt>Period distributions · USD</dt><dd>{formatMoney(period.cashFlows.distributionsCents)}</dd></div>
         <div><dt>Recorded net external cash flow · USD</dt><dd>{formatMoney(period.cashFlows.netExternalCashFlowCents)}</dd></div>
       </dl>
-      {period.change.status !== "available" && <p className="metric-context">Beginning or ending valuation coverage is incomplete. Recorded cash flows remain available; period performance cannot be calculated.</p>}
+      {(period.beginning.coverage.missingInvestmentIds.length > 0 || period.ending.coverage.missingInvestmentIds.length > 0) &&
+        <p className="metric-context">Period performance uses zero for investments missing a valuation at the start or end of the period.</p>}
       <p className="metric-context">Transfers with both investments in scope are internal. A transfer crossing this scope boundary is an inflow or outflow. Valuation observations are not cash flows.</p>
     </section>
 
@@ -82,7 +83,6 @@ export function Overview({ data, range, selection = {}, choices }: {
         <span className="metric-context"> · {bucket.coverage.valuedCount}/{bucket.coverage.selectedCount} valued</span></dt><dd>
         <MetricValue result={bucket.totals.status === "available" ? { status: "available", value: bucket.totals.value.navCents } : bucket.totals} format={formatMoney} />
       </dd></div>)}</dl>
-      {snapshot.totals.status !== "available" && <p className="metric-context">Available categories are not a complete portfolio total. No allocation percentages are shown.</p>}
     </details>
     <div className="overview-supporting">
       <section className="metadata-section"><h2>Value and linked debt</h2><ValueBreakdown result={snapshot.totals} asOfDate={date} /></section>
