@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { InvestmentChoices, InvestmentMetadata } from "@/application/ports";
 
@@ -11,6 +12,7 @@ const dimensions = [
 type Values = { name: string; ownerIds: string[]; groupIds: string[] } & Partial<Record<typeof dimensions[number][0], string | null>>;
 
 export function InvestmentForm({ investmentId }: { investmentId?: string }) {
+  const router = useRouter();
   const [choices, setChoices] = useState<InvestmentChoices | null>(null);
   const [investment, setInvestment] = useState<InvestmentMetadata | null>(null);
   const [values, setValues] = useState<Values>({ name: "", ownerIds: [], groupIds: [] });
@@ -24,6 +26,8 @@ export function InvestmentForm({ investmentId }: { investmentId?: string }) {
   const [closedOn, setClosedOn] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const settingsReturn = encodeURIComponent(investmentId ? `/investments/${investmentId}/manage` : "/investments/new");
 
   useEffect(() => {
@@ -40,17 +44,28 @@ export function InvestmentForm({ investmentId }: { investmentId?: string }) {
     return () => { cancelled = true; };
   }, [investmentId, retry]);
 
-  async function save(operation: "create" | "edit" | "close") {
+  async function save(operation: "create" | "edit" | "close" | "delete") {
     if (submitting.current) return;
     submitting.current = true; setBusy(true); setFieldErrors({}); setFormError(""); setSaved(null);
+    setDeleteError("");
     try {
       const response = await fetch("/api/investments", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...values, operation, investmentId, closedOn, confirmed }) });
+        body: JSON.stringify(operation === "delete" ? { operation, investmentId, confirmed: true }
+          : { ...values, operation, investmentId, closedOn, confirmed }) });
       const data = await response.json();
-      if (!response.ok) { setFieldErrors(data.fieldErrors ?? {}); setFormError(data.formError ?? ""); return; }
+      if (!response.ok) {
+        if (operation === "delete") setDeleteError(data.formError ?? data.fieldErrors?.confirmed ?? "Unable to delete this investment.");
+        else { setFieldErrors(data.fieldErrors ?? {}); setFormError(data.formError ?? ""); }
+        return;
+      }
       setSaved({ id: data.id, operation });
       if (operation === "close") { setInvestment((current) => current && { ...current, status: "closed", closedOn }); setConfirming(false); }
-    } catch { setFormError("Unable to save this investment. Your entered values are still here; please try again."); }
+      if (operation === "edit") setInvestment((current) => current && { ...current, name: values.name.trim() });
+      if (operation === "delete") router.refresh();
+    } catch {
+      if (operation === "delete") setDeleteError("Unable to confirm deletion. Refresh to check whether the investment is still available.");
+      else setFormError("Unable to save this investment. Your entered values are still here; please try again.");
+    }
     finally { submitting.current = false; setBusy(false); }
   }
   function submit(event: FormEvent) { event.preventDefault(); void save(investmentId ? "edit" : "create"); }
@@ -67,6 +82,10 @@ export function InvestmentForm({ investmentId }: { investmentId?: string }) {
     <p>No contribution or valuation was created. Add those separately when ready.</p><div className="entry-actions">
       <Link className="primary-button" href={`/investments/${saved.id}`}>View investment</Link><Link href="/investments">Investments</Link>
     </div></section>;
+  if (saved?.operation === "delete") return <section className="entry-panel entry-success" role="status">
+    <h2>Investment permanently deleted</h2>
+    <div className="entry-actions"><Link className="primary-button" href="/investments" prefetch={false}>Return to Investments</Link></div>
+  </section>;
   return <div className="investment-management">
     {saved && <p role="status">{saved.operation === "close" ? "Investment closed. History is preserved." : "Investment updated. Financial history is unchanged."}</p>}
     {formError && <p className="form-error" role="alert">{formError}</p>}
@@ -104,6 +123,24 @@ export function InvestmentForm({ investmentId }: { investmentId?: string }) {
           <div className="entry-actions"><button className="primary-button" disabled={busy}>{busy ? "Closing…" : "Confirm close"}</button>
             <button type="button" className="text-button" disabled={busy} onClick={() => { setConfirming(false); setConfirmed(false); }}>Cancel close</button></div>
         </form>}
+    </section>}
+    {investment && <section className="entry-panel" aria-labelledby="delete-investment-heading">
+      <h2 id="delete-investment-heading">Permanent deletion</h2>
+      {confirmingDelete ? <>
+        <p className="investment-delete-warning">Permanently delete <strong>{investment.name}</strong> and its contributions, withdrawals, and valuations? Past and current reports will exclude it. This cannot be undone.</p>
+        <p>Resolve any linked transfers in <Link href={`/investments/history?investmentId=${investment.id}`}>History and corrections</Link> before deleting.</p>
+        {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
+        <div className="entry-actions">
+          <button type="button" className="text-button danger-button" disabled={busy} onClick={() => void save("delete")}>
+            {busy ? "Deleting." : "Confirm permanent deletion"}
+          </button>
+          <button type="button" className="text-button" disabled={busy} onClick={() => { setConfirmingDelete(false); setDeleteError(""); }}>
+            Cancel deletion
+          </button>
+        </div>
+      </> : <button type="button" className="text-button danger-button" disabled={busy} onClick={() => setConfirmingDelete(true)}>
+        Permanently delete investment
+      </button>}
     </section>}
   </div>;
 }

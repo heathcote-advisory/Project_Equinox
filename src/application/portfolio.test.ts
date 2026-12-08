@@ -9,6 +9,7 @@ function fakeRepository() {
     getInvestmentMetadata: vi.fn(),
     getInvestmentChoices: vi.fn(),
     closeInvestment: vi.fn(async () => ({ id: "investment-a" })),
+    deleteInvestment: vi.fn(async () => ({ id: "investment-a" })),
     recordExternalAction: vi.fn(async () => ({ id: "action-a" })),
     editExternalAction: vi.fn(async () => ({ id: "action-a" })),
     deleteExternalAction: vi.fn(async () => {}),

@@ -6,7 +6,7 @@ import { withEntryService } from "@/app/add/entry-data";
 import { GET, POST } from "./route";
 
 const service = { createInvestment: vi.fn(), editInvestment: vi.fn(), closeInvestment: vi.fn(),
-  getInvestmentChoices: vi.fn(), getInvestmentMetadata: vi.fn(), getInvestments: vi.fn() };
+  deleteInvestment: vi.fn(), getInvestmentChoices: vi.fn(), getInvestmentMetadata: vi.fn(), getInvestments: vi.fn() };
 function post(body: unknown, origin = "http://localhost:3000") {
   return new NextRequest("http://localhost:3000/api/investments", { method: "POST",
     headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -18,6 +18,7 @@ beforeEach(() => {
   service.createInvestment.mockResolvedValue({ id: "investment-a" });
   service.editInvestment.mockResolvedValue({ id: "investment-a" });
   service.closeInvestment.mockResolvedValue({ id: "investment-a" });
+  service.deleteInvestment.mockResolvedValue({ id: "investment-a" });
 });
 describe("investment management API", () => {
   it("accepts omitted optional groups on create/edit while rejecting malformed groups", async () => {
@@ -53,6 +54,23 @@ describe("investment management API", () => {
     expect(service.closeInvestment).not.toHaveBeenCalled();
     expect((await POST(post({ operation: "close", investmentId: "investment-a", closedOn: "2026-09-30", confirmed: true }))).status).toBe(200);
     expect(service.closeInvestment).toHaveBeenCalledWith("home", "investment-a", "2026-09-30");
+  });
+  it("requires same-origin explicit confirmation before deleting within the resolved household", async () => {
+    const deletion = { operation: "delete", investmentId: "investment-a", householdId: "other" };
+    expect((await POST(post({ ...deletion, confirmed: true }, "https://elsewhere.example"))).status).toBe(403);
+    expect((await POST(post({ ...deletion, confirmed: "true" }))).status).toBe(400);
+    expect((await POST(post({ operation: "delete", confirmed: true }))).status).toBe(400);
+    expect(service.deleteInvestment).not.toHaveBeenCalled();
+
+    const response = await POST(post({ ...deletion, confirmed: true }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, id: "investment-a" });
+    expect(service.deleteInvestment).toHaveBeenCalledExactlyOnceWith("home", "investment-a");
+
+    service.deleteInvestment.mockRejectedValue(new WorkflowError("investment_has_transfers"));
+    const conflict = await POST(post({ ...deletion, confirmed: true }));
+    expect(conflict.status).toBe(409);
+    expect((await conflict.json()).formError).toContain("linked transfers");
   });
   it("returns field conflicts and conceals database failures", async () => {
     service.editInvestment.mockRejectedValue(new WorkflowError("invalid_association", "ownerIds"));

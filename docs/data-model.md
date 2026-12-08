@@ -73,6 +73,8 @@ Creation requires a display name and at least one household owner, but no openin
 
 An investment can be active or closed. Closing stops ordinary forward data entry after the close date but does not delete actions, marks, classifications, or historical participation in portfolio calculations. Closure itself does not imply full realization or create a zero terminal valuation: fully realized history requires its recorded distributions and an explicit zero mark. Deleting that mark restores latest-on-or-before alignment with any older qualifying mark. Historical actions and marks on or before the close date may be entered or explicitly corrected. Reopening behavior remains a future product decision.
 
+Permanent deletion is available for active and closed investments. It atomically removes the investment, its owner and group memberships, contributions, withdrawals, and valuation marks from the live household data. Owners, classifications, and custom groups remain available for other investments. Deleted investments are excluded from historical and current calculations. A transfer involving the investment blocks deletion until the user resolves the whole transfer explicitly through History and corrections.
+
 ## Invariants
 
 - Investments are the leaf-level source of economic history; portfolios are derived views.

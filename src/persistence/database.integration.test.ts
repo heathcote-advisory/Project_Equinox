@@ -59,6 +59,51 @@ describe("PostgreSQL persistence", () => {
     expect(second.rows).toEqual(first.rows);
   });
 
+  it("permanently deletes investments and owned history after linked transfers are resolved", async () => {
+    const { db } = connection!;
+    const [home, other] = await db.insert(households).values([
+      { name: "Deletion example" }, { name: "Other example" },
+    ]).returning();
+    const [owner] = await db.insert(owners).values({ householdId: home.id, name: "Sample owner" }).returning();
+    const [group] = await db.insert(customGroups).values({ householdId: home.id, label: "Sample group" }).returning();
+    const service = createPortfolioService(createPostgresPortfolioRepository(db));
+    const [target, counterpart] = await Promise.all(["Example A", "Example B"].map((name) =>
+      service.createInvestment({ householdId: home.id, name, ownerIds: [owner.id], groupIds: [group.id] })));
+    const contribution = await service.recordExternalAction({ householdId: home.id, investmentId: target.id,
+      kind: "contribution", amount: "50", effectiveDate: "2026-02-01" });
+    const transfer = await service.recordTransfer({ householdId: home.id, sourceInvestmentId: target.id,
+      destinationInvestmentId: counterpart.id, amount: "5", effectiveDate: "2026-02-01" });
+    for (const investment of [target, counterpart]) {
+      await service.recordValuationMark({ householdId: home.id, investmentId: investment.id,
+        grossValue: "25", asOfDate: "2026-02-01" });
+    }
+    await service.closeInvestment(home.id, target.id, "2026-02-01");
+
+    const targetHistory = await service.getInvestmentHistory(home.id, target.id);
+    const counterpartHistory = await service.getInvestmentHistory(home.id, counterpart.id);
+    await expect(service.deleteInvestment(other.id, target.id)).rejects.toMatchObject({ code: "investment_unavailable" });
+    await expect(service.deleteInvestment(home.id, target.id)).rejects.toMatchObject({ code: "investment_has_transfers" });
+    await expect(service.deleteInvestment(home.id, counterpart.id)).rejects.toMatchObject({ code: "investment_has_transfers" });
+    expect(await service.getInvestmentHistory(home.id, target.id)).toEqual(targetHistory);
+    expect(await service.getInvestmentHistory(home.id, counterpart.id)).toEqual(counterpartHistory);
+
+    await service.deleteTransfer(home.id, transfer.id);
+    await expect(service.deleteInvestment(home.id, target.id)).resolves.toEqual({ id: target.id });
+    await expect(service.deleteInvestment(home.id, target.id)).rejects.toMatchObject({ code: "investment_unavailable" });
+    expect((await service.getInvestments(home.id)).map(({ id }) => id)).toEqual([counterpart.id]);
+    expect(await service.getInvestmentHistory(home.id, counterpart.id)).toEqual({ movements: [], marks: counterpartHistory.marks });
+    expect(await db.select().from(actions).where(eq(actions.id, contribution.id))).toEqual([]);
+    expect(await db.select().from(movements).where(eq(movements.investmentId, target.id))).toEqual([]);
+    expect(await db.select().from(valuationMarks).where(eq(valuationMarks.investmentId, target.id))).toEqual([]);
+    expect(await db.select().from(investmentOwners).where(eq(investmentOwners.investmentId, target.id))).toEqual([]);
+    expect(await db.select().from(investmentGroups).where(eq(investmentGroups.investmentId, target.id))).toEqual([]);
+
+    await expect(service.deleteInvestment(home.id, counterpart.id)).resolves.toEqual({ id: counterpart.id });
+    expect(await service.getInvestmentChoices(home.id)).toMatchObject({
+      owners: [{ id: owner.id }], customGroups: [{ id: group.id }],
+    });
+  });
+
   it("keeps ownership and classification within a household, including after closure", async () => {
     const { db } = connection!;
     const [home, other] = await db.insert(households).values([

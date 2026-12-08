@@ -10,7 +10,7 @@ async function fitsViewport(page: Page) {
   expect((await name.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 }
 
-test("create, edit, and close an investment while preserving history", async ({ page }, testInfo) => {
+test("create, edit, close, and permanently delete an investment", async ({ page }, testInfo) => {
   await signIn(page);
   await page.goto("/investments");
   await page.getByRole("link", { name: "Add investment", exact: true }).click();
@@ -103,4 +103,18 @@ test("create, edit, and close an investment while preserving history", async ({ 
   await expect(page.locator("article.history-item")).toHaveCount(2);
   await page.goto("/investments/history");
   await expect(page.getByLabel("Investment", { exact: true })).toHaveValue("");
+
+  await page.goto(`/investments/${investmentId}/manage`);
+  await page.getByRole("button", { name: "Permanently delete investment" }).click();
+  await expect(page.getByText(`${name} renamed`, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel deletion" }).click();
+  expect((await readHistory()).history).toEqual(before);
+  await page.getByRole("button", { name: "Permanently delete investment" }).click();
+  await page.getByRole("button", { name: "Confirm permanent deletion" }).click();
+  await expect(page.getByRole("heading", { name: "Investment permanently deleted" })).toBeVisible();
+  await page.getByRole("link", { name: "Return to Investments" }).click();
+  await page.getByLabel("Investments to show").selectOption("all");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByRole("link", { name: `${name} renamed` })).toHaveCount(0);
+  expect((await page.request.get(`/api/investments?investmentId=${investmentId}`)).status()).toBe(409);
 });

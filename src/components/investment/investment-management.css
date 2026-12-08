@@ -1,5 +1,6 @@
 .investment-management { display: grid; gap: var(--space-3); max-width: 45rem; }
 .investment-management .text-button { min-height: 48px; }
+.investment-delete-warning { overflow-wrap: anywhere; }
 .investment-fields { display: grid; gap: var(--space-3); min-width: 0; margin: 0; padding: 0; border: 0; }
 .investment-options { min-width: 0; margin: 0; padding: 0; border: 0; }
 .investment-options legend { font-weight: 700; }
