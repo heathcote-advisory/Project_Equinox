@@ -83,13 +83,11 @@ export async function deleteInvestment(db: Database, householdId: string, invest
       .where(and(investmentMovements, ne(movements.role, "external"))).limit(1);
     if (transfer) throw new WorkflowError("investment_has_transfers");
 
-    const removed = await tx.delete(movements)
+    const removedMovements = tx.$with("removed_movements").as(tx.delete(movements)
       .where(and(investmentMovements, eq(movements.role, "external")))
-      .returning({ actionId: movements.actionId });
-    if (removed.length) {
-      await tx.delete(actions).where(and(eq(actions.householdId, householdId),
-        inArray(actions.id, removed.map(({ actionId }) => actionId))));
-    }
+      .returning({ actionId: movements.actionId }));
+    await tx.with(removedMovements).delete(actions).where(and(eq(actions.householdId, householdId),
+      inArray(actions.id, tx.select({ actionId: removedMovements.actionId }).from(removedMovements))));
     await tx.delete(valuationMarks).where(and(eq(valuationMarks.householdId, householdId), eq(valuationMarks.investmentId, investmentId)));
     await tx.delete(investmentGroups).where(and(eq(investmentGroups.householdId, householdId), eq(investmentGroups.investmentId, investmentId)));
     await tx.delete(investmentOwners).where(and(eq(investmentOwners.householdId, householdId), eq(investmentOwners.investmentId, investmentId)));
