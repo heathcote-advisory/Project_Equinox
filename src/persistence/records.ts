@@ -26,7 +26,7 @@ async function requireValidActivityDate(
   db: Transaction, householdId: string, investmentId: string, activityDate: string,
 ) {
   const [investment] = await db.select({ status: investments.status, closedOn: investments.closedOn }).from(investments)
-    .where(and(eq(investments.householdId, householdId), eq(investments.id, investmentId)));
+    .where(and(eq(investments.householdId, householdId), eq(investments.id, investmentId))).for("share");
   if (!investment || (investment.status === "closed" &&
     (!investment.closedOn || activityDate > investment.closedOn))) {
     throw new WorkflowError("investment_unavailable");
@@ -57,16 +57,20 @@ export async function createInvestment(db: Database, input: CreateInvestment, ca
 
 async function saveCloseDate(db: Database, householdId: string, investmentId: string, closedOn: string, expectedStatus: "active" | "closed") {
   assertCalendarDate(closedOn);
+  if (!investmentIdPattern.test(investmentId)) throw new WorkflowError("investment_unavailable");
   return db.transaction(async (tx) => {
-    const investment = await getInvestmentMetadata(tx, householdId, investmentId);
-    if (investment.status !== expectedStatus) throw new WorkflowError("investment_unavailable");
+    const target = and(eq(investments.householdId, householdId), eq(investments.id, investmentId));
+    // Wait for financial writes to finish before checking the proposed cutoff.
+    const [investment] = await tx.select({ status: investments.status }).from(investments)
+      .where(target).for("no key update");
+    if (!investment || investment.status !== expectedStatus) throw new WorkflowError("investment_unavailable");
     const laterMarks = await tx.select({ id: valuationMarks.id }).from(valuationMarks).where(and(
       eq(valuationMarks.householdId, householdId), eq(valuationMarks.investmentId, investmentId), gt(valuationMarks.asOfDate, closedOn))).limit(1);
     const laterActions = await tx.select({ id: actions.id }).from(movements).innerJoin(actions, eq(actions.id, movements.actionId)).where(and(
       eq(movements.householdId, householdId), eq(movements.investmentId, investmentId), gt(actions.effectiveDate, closedOn))).limit(1);
     if (laterMarks.length || laterActions.length) throw new WorkflowError("close_date_conflict", "closedOn");
     const [closed] = await tx.update(investments).set({ status: "closed", closedOn })
-      .where(and(eq(investments.householdId, householdId), eq(investments.id, investmentId), eq(investments.status, expectedStatus)))
+      .where(target)
       .returning();
     if (!closed) throw new WorkflowError("investment_unavailable");
     return closed;
@@ -374,7 +378,7 @@ export async function saveValuationBatch(db: Database, input: SaveValuationBatch
     });
     const [investmentRows, existingRows] = await Promise.all([
       tx.select({ id: investments.id, status: investments.status, closedOn: investments.closedOn })
-        .from(investments).where(and(eq(investments.householdId, input.householdId), inArray(investments.id, investmentIds))),
+        .from(investments).where(and(eq(investments.householdId, input.householdId), inArray(investments.id, investmentIds))).for("share"),
       tx.select({ id: valuationMarks.id, investmentId: valuationMarks.investmentId }).from(valuationMarks).where(and(
         eq(valuationMarks.householdId, input.householdId), eq(valuationMarks.asOfDate, input.asOfDate),
         inArray(valuationMarks.investmentId, investmentIds))),
