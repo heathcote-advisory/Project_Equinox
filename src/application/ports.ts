@@ -78,6 +78,8 @@ export interface PortfolioRepository {
   getInvestmentMetadata(householdId: HouseholdId, investmentId: InvestmentId): Promise<InvestmentMetadata>;
   getInvestmentChoices(householdId: HouseholdId): Promise<InvestmentChoices>;
   closeInvestment(householdId: HouseholdId, investmentId: InvestmentId, closedOn: string): Promise<{ id: InvestmentId }>;
+  updateCloseDate(householdId: HouseholdId, investmentId: InvestmentId, closedOn: string): Promise<{ id: InvestmentId }>;
+  reopenInvestment(householdId: HouseholdId, investmentId: InvestmentId): Promise<{ id: InvestmentId }>;
   deleteInvestment(householdId: HouseholdId, investmentId: InvestmentId): Promise<{ id: InvestmentId }>;
   recordExternalAction(input: RecordExternalAction): Promise<{ id: string }>;
   editExternalAction(input: EditExternalAction): Promise<{ id: string }>;

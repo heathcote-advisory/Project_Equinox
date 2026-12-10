@@ -6,6 +6,7 @@ import { withEntryService } from "@/app/add/entry-data";
 import { GET, POST } from "./route";
 
 const service = { createInvestment: vi.fn(), editInvestment: vi.fn(), closeInvestment: vi.fn(),
+  updateCloseDate: vi.fn(), reopenInvestment: vi.fn(),
   deleteInvestment: vi.fn(), getInvestmentChoices: vi.fn(), getInvestmentMetadata: vi.fn(), getInvestments: vi.fn() };
 function post(body: unknown, origin = "http://localhost:3000") {
   return new NextRequest("http://localhost:3000/api/investments", { method: "POST",
@@ -18,6 +19,8 @@ beforeEach(() => {
   service.createInvestment.mockResolvedValue({ id: "investment-a" });
   service.editInvestment.mockResolvedValue({ id: "investment-a" });
   service.closeInvestment.mockResolvedValue({ id: "investment-a" });
+  service.updateCloseDate.mockResolvedValue({ id: "investment-a" });
+  service.reopenInvestment.mockResolvedValue({ id: "investment-a" });
   service.deleteInvestment.mockResolvedValue({ id: "investment-a" });
 });
 describe("investment management API", () => {
@@ -82,10 +85,26 @@ describe("investment management API", () => {
     expect(failed.status).toBe(503);
     expect(JSON.stringify(await failed.json())).not.toContain("private database details");
   });
+  it("updates the close date and requires confirmation to reopen within the resolved household", async () => {
+    const target = { investmentId: "investment-a", householdId: "other" };
+    const closedOn = "2026-09-30";
+    expect((await POST(post({ ...target, operation: "updateCloseDate", closedOn }))).status).toBe(200);
+    expect(service.updateCloseDate).toHaveBeenCalledWith("home", "investment-a", closedOn);
+    service.updateCloseDate.mockRejectedValue(new WorkflowError("close_date_conflict", "closedOn"));
+    const conflict = await POST(post({ ...target, operation: "updateCloseDate", closedOn }));
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ fieldErrors: { closedOn: expect.any(String) } });
+
+    expect((await POST(post({ ...target, operation: "reopen" }))).status).toBe(400);
+    expect(service.reopenInvestment).not.toHaveBeenCalled();
+    expect((await POST(post({ ...target, operation: "reopen", confirmed: true }))).status).toBe(200);
+    expect(service.reopenInvestment).toHaveBeenCalledWith("home", "investment-a");
+    expect(service.editInvestment).not.toHaveBeenCalled();
+  });
   it("rejects foreign origins and malformed associations before calling commands", async () => {
     expect((await POST(post({ ...metadata, operation: "create" }, "https://elsewhere.example"))).status).toBe(403);
     expect((await POST(post({ ...metadata, ownerIds: "owner-a", operation: "create" }))).status).toBe(400);
-    expect((await POST(post({ ...metadata, operation: "reopen" }))).status).toBe(400);
+    expect((await POST(post({ ...metadata, operation: "unsupported" }))).status).toBe(400);
     expect(service.createInvestment).not.toHaveBeenCalled();
   });
 });

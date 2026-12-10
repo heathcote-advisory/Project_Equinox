@@ -61,6 +61,13 @@ export function createPortfolioService(repository: PortfolioRepository) {
       calendarDate(closedOn);
       return repository.closeInvestment(householdId, investmentId, closedOn);
     },
+    updateCloseDate(householdId: string, investmentId: string, closedOn: string) {
+      calendarDate(closedOn);
+      return repository.updateCloseDate(householdId, investmentId, closedOn);
+    },
+    reopenInvestment(householdId: string, investmentId: string) {
+      return repository.reopenInvestment(householdId, investmentId);
+    },
     deleteInvestment(householdId: string, investmentId: string) {
       return repository.deleteInvestment(householdId, investmentId);
     },

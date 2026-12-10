@@ -55,22 +55,35 @@ export async function createInvestment(db: Database, input: CreateInvestment, ca
   });
 }
 
-export async function closeInvestment(db: Database, householdId: string, investmentId: string, closedOn: string) {
+async function saveCloseDate(db: Database, householdId: string, investmentId: string, closedOn: string, expectedStatus: "active" | "closed") {
   assertCalendarDate(closedOn);
   return db.transaction(async (tx) => {
     const investment = await getInvestmentMetadata(tx, householdId, investmentId);
-    if (investment.status !== "active") throw new WorkflowError("investment_unavailable");
+    if (investment.status !== expectedStatus) throw new WorkflowError("investment_unavailable");
     const laterMarks = await tx.select({ id: valuationMarks.id }).from(valuationMarks).where(and(
       eq(valuationMarks.householdId, householdId), eq(valuationMarks.investmentId, investmentId), gt(valuationMarks.asOfDate, closedOn))).limit(1);
     const laterActions = await tx.select({ id: actions.id }).from(movements).innerJoin(actions, eq(actions.id, movements.actionId)).where(and(
       eq(movements.householdId, householdId), eq(movements.investmentId, investmentId), gt(actions.effectiveDate, closedOn))).limit(1);
     if (laterMarks.length || laterActions.length) throw new WorkflowError("close_date_conflict", "closedOn");
     const [closed] = await tx.update(investments).set({ status: "closed", closedOn })
-      .where(and(eq(investments.householdId, householdId), eq(investments.id, investmentId), eq(investments.status, "active")))
+      .where(and(eq(investments.householdId, householdId), eq(investments.id, investmentId), eq(investments.status, expectedStatus)))
       .returning();
     if (!closed) throw new WorkflowError("investment_unavailable");
     return closed;
   });
+}
+
+export function closeInvestment(db: Database, householdId: string, investmentId: string, closedOn: string) {
+  return saveCloseDate(db, householdId, investmentId, closedOn, "active");
+}
+
+async function reopenInvestment(db: Database, householdId: string, investmentId: string) {
+  if (!investmentIdPattern.test(investmentId)) throw new WorkflowError("investment_unavailable");
+  const [reopened] = await db.update(investments).set({ status: "active", closedOn: null })
+    .where(and(eq(investments.householdId, householdId), eq(investments.id, investmentId), eq(investments.status, "closed")))
+    .returning();
+  if (!reopened) throw new WorkflowError("investment_unavailable");
+  return reopened;
 }
 
 export async function deleteInvestment(db: Database, householdId: string, investmentId: string) {
@@ -493,6 +506,8 @@ export function createPostgresPortfolioRepository(db: Database): PortfolioReposi
     getInvestmentMetadata: (householdId, investmentId) => getInvestmentMetadata(db, householdId, investmentId),
     getInvestmentChoices: (householdId) => getInvestmentChoices(db, householdId),
     closeInvestment: (householdId, investmentId, closedOn) => closeInvestment(db, householdId, investmentId, closedOn),
+    updateCloseDate: (householdId, investmentId, closedOn) => saveCloseDate(db, householdId, investmentId, closedOn, "closed"),
+    reopenInvestment: (householdId, investmentId) => reopenInvestment(db, householdId, investmentId),
     deleteInvestment: (householdId, investmentId) => deleteInvestment(db, householdId, investmentId),
     recordExternalAction: (input) => recordExternalAction(db, input),
     editExternalAction: (input) => editExternalAction(db, input),
