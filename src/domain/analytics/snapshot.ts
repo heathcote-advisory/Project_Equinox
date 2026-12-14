@@ -1,4 +1,5 @@
 import { assertCalendarDate, parseCents, parseGrossValueCents } from "@/domain/financial";
+import type { AnalyticsAction } from "./cash-flow";
 import type { MetricResult } from "./contracts";
 
 export const classificationDimensions = ["assetClass", "accountType", "taxStatus", "liquidity", "institution"] as const;
@@ -13,7 +14,7 @@ export type AnalyticsInvestment = {
 export type AnalyticsMark = {
   id: string; investmentId: string; asOfDate: string; grossValue: string; debt: string;
 };
-export type SnapshotSources = { investments: AnalyticsInvestment[]; marks: AnalyticsMark[] };
+export type SnapshotSources = { investments: AnalyticsInvestment[]; marks: AnalyticsMark[]; actions?: AnalyticsAction[] };
 export type SnapshotScope = {
   investmentIds?: readonly string[]; ownerIds?: readonly string[]; customGroupIds?: readonly string[];
   classifications?: Partial<Record<ClassificationDimension, readonly string[]>>;
@@ -69,12 +70,25 @@ export function calculateSnapshot(sources: SnapshotSources, asOfDate: string, sc
     const previous = latest.get(mark.investmentId);
     if (!previous || previous.asOfDate < mark.asOfDate) latest.set(mark.investmentId, mark);
   }
+  // A mark includes all activity that day. Apply transfer legs independently
+  // because each investment may have a different last valuation date.
+  const adjustments = new Map<string, bigint>();
+  for (const action of sources.actions ?? []) {
+    if (action.effectiveDate > asOfDate) continue;
+    for (const leg of action.movements) {
+      const mark = latest.get(leg.investmentId);
+      if (!mark || action.effectiveDate <= mark.asOfDate) continue;
+      const amount = parseCents(leg.amount);
+      const delta = leg.direction === "in" ? amount : -amount;
+      adjustments.set(leg.investmentId, (adjustments.get(leg.investmentId) ?? 0n) + delta);
+    }
+  }
   const constituents: ConstituentSnapshot[] = sources.investments.filter((investment) => matches(investment, scope))
     .sort((a, b) => a.id.localeCompare(b.id)).map((investment) => {
       const mark = latest.get(investment.id);
       if (!mark) return { investment, valuation: { status: "incomplete", reason: "missing_valuation",
         missingInvestmentIds: [investment.id] } };
-      const grossValueCents = parseGrossValueCents(mark.grossValue);
+      const grossValueCents = parseGrossValueCents(mark.grossValue) + (adjustments.get(investment.id) ?? 0n);
       const debtCents = parseCents(mark.debt, true);
       // UTC midnight subtraction measures calendar days, unaffected by local DST.
       const ageDays = (Date.parse(asOfDate + "T00:00:00Z") - Date.parse(mark.asOfDate + "T00:00:00Z")) / 86_400_000;

@@ -1,4 +1,4 @@
-import { calculateValueSeries, calculateCompositionSeries } from "@/domain/analytics/series";
+import { calculateValueSeries, groupValueSeries, calculateCompositionSeries } from "@/domain/analytics/series";
 import { calculateReturns } from "@/domain/analytics/returns";
 import { assertPeriod, calculatePeriod, calculateInception } from "@/domain/analytics/cash-flow";
 import { assertCalendarDate } from "@/domain/financial";
@@ -12,11 +12,12 @@ export function createAnalyticsService(repository: AnalyticsRepository) {
     async historicalSeries(householdId: string, startDate: string, endDate: string, scope: SnapshotScope = {}) {
       try { assertPeriod(startDate, endDate); } catch { throw new WorkflowError("invalid_date"); }
       const sources = await repository.getSnapshotSources(householdId, endDate);
+      const valueSeries = calculateValueSeries(sources, startDate, endDate, scope);
       const dimensions: GroupingDimension[] = ["investment", ...classificationDimensions, "ownerSet"];
       const compositionSeries = Object.fromEntries(dimensions.map((dimension) =>
-        [dimension, calculateCompositionSeries(sources, startDate, endDate, dimension, scope)])) as
+        [dimension, groupValueSeries(valueSeries, dimension)])) as
         Record<GroupingDimension, ReturnType<typeof calculateCompositionSeries>>;
-      return { valueSeries: calculateValueSeries(sources, startDate, endDate, scope), compositionSeries };
+      return { valueSeries, compositionSeries };
     },
     async valueSeries(householdId: string, startDate: string, endDate: string, scope: SnapshotScope = {}) {
       try { assertPeriod(startDate, endDate); } catch { throw new WorkflowError("invalid_date"); }

@@ -571,10 +571,13 @@ describe("PostgreSQL persistence", () => {
     expect((await service.valueSeries(home.id, startDate, endDate)).points.at(-1)?.totals)
       .toMatchObject({ status: "available", value: { navCents: 61880n } });
     await deleteValuationMark(db, home.id, ids.closed, endDate);
-    // Closure does not invent a zero terminal NAV: the old $200 mark carries forward.
-    expect((await service.returns(home.id, endDate, scope)).moic).toEqual({ status: "available", value: 620 / 300 });
+    // Deleting the closing mark exposes the $288 withdrawal against the earlier $200 mark.
+    const afterDeletion = await service.returns(home.id, endDate, scope);
+    expect(afterDeletion.snapshot.constituents.find(item => item.investment.id === ids.closed)?.valuation)
+      .toMatchObject({ status: "available", value: { markAsOfDate: startDate, navCents: -8800n } });
+    expect(afterDeletion.moic).toEqual({ status: "available", value: 332 / 300 });
     expect((await service.compositionSeries(home.id, startDate, endDate, "investment")).points.at(-1)?.totals)
-      .toMatchObject({ status: "available", value: { navCents: 81880n } });
+      .toMatchObject({ status: "available", value: { navCents: 53080n } });
   });
 
   it("manages metadata atomically while preserving history and household boundaries", async () => {

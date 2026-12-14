@@ -149,6 +149,8 @@ it("completes the legacy workbook -> CLI -> canonical analytics -> reconciliatio
   const series = await analytics.valueSeries(householdId, "2025-01-01", "2026-01-01");
   expect(series.points.map(p => ({ date: p.asOfDate, totals: p.totals }))).toEqual([
     { date: "2025-01-01", totals: { status: "available", value: { grossValueCents: 16000n, debtCents: 0n, navCents: 16000n } } },
+    { date: "2025-07-01", totals: { status: "available", value: { grossValueCents: 14000n, debtCents: 0n, navCents: 14000n } } },
+    { date: "2025-08-01", totals: { status: "available", value: { grossValueCents: 14000n, debtCents: 0n, navCents: 14000n } } },
     { date: "2026-01-01", totals: { status: "available", value: { grossValueCents: 8800n, debtCents: 300n, navCents: 8500n } } },
   ]);
 

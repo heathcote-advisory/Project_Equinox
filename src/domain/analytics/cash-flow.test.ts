@@ -71,11 +71,20 @@ describe("boundary-relative cash flows and exact period changes", () => {
     expectIdentity(result);
     const inception = calculateInception(sources, end);
     expect(inception.netInvestedCapitalCents).toBe(800n);
-    expect(inception.pnl).toEqual({ status: "available", value: 200n });
+    expect(result.change).toMatchObject({ value: { endingNavCents: 800n, pnlCents: 0n } });
+    expect(inception.pnl).toEqual({ status: "available", value: 0n });
     const sameDay = calculatePeriod(sources, end, end);
     expect(sameDay.flows).toEqual([]);
     expect(sameDay.change).toMatchObject({ status: "available", value: { navChangeCents: 0n, pnlCents: 0n } });
     expectIdentity(sameDay);
+  });
+
+  it("resets only the marked side of a transfer and carries the other leg forward", () => {
+    const sources = { investments: [investment("a"), investment("b")], actions: [transfer()],
+      marks: [mark("a", start, "100"), mark("b", start, "10"), mark("a", "2026-01-15", "80")] };
+    const result = calculatePeriod(sources, start, end);
+    expect(result.ending.totals).toMatchObject({ value: { navCents: 11501n } });
+    expect(result.ending.constituents[1].valuation).toMatchObject({ value: { navCents: 3501n, markAsOfDate: start } });
   });
 
   it("retains fully realized closed history and cumulative distributions above contributions", () => {

@@ -1,3 +1,4 @@
+import { external } from "./testing/canonical-fixture";
 import { describe, expect, it } from "vitest";
 import { calculateCompositionSeries, calculateValueSeries } from "./series";
 import { calculateSnapshot, classificationDimensions, type AnalyticsInvestment, type AnalyticsMark,
@@ -24,6 +25,29 @@ function mixedSources(): SnapshotSources {
 }
 
 describe("canonical observation-date series", () => {
+  it("carries movements into the range, resets on a mark and adjusts again after the last mark", () => {
+    const sources = { investments: [investment("a"), investment("b")],
+      marks: [mark("a", start, "100", "10"), mark("a", middle, "120", "25"), mark("b", start, "10")],
+      actions: [
+        external("after", "a", "contribution", end, "3"),
+        external("before", "a", "contribution", "2026-01-03", "20.04"),
+        external("out", "a", "withdrawal", "2026-01-06", "5.03"),
+        external("same", "a", "withdrawal", middle, "40"),
+        external("other", "b", "contribution", "2026-01-07", "30"),
+      ] };
+    const scope = { investmentIds: ["a"] };
+    const { points } = calculateValueSeries(sources, "2026-01-05", end, scope);
+    expect(points.map(point => point.asOfDate)).toEqual(["2026-01-06", middle, end]);
+    expect(points.map(point => point.totals)).toMatchObject([
+      { value: { grossValueCents: 11501n, debtCents: 1000n, navCents: 10501n } },
+      { value: { grossValueCents: 12000n, debtCents: 2500n, navCents: 9500n } },
+      { value: { grossValueCents: 12300n, debtCents: 2500n, navCents: 9800n } },
+    ]);
+    const today = calculateSnapshot(sources, "2026-01-22", scope);
+    expect(today.totals).toEqual(points[2].totals);
+    expect(today.constituents[0].valuation).toMatchObject({ value: { markAsOfDate: middle, ageDays: 12 } });
+  });
+
   it("sorts and deduplicates relevant dates, exposes incomplete and mixed-date carried values without interpolation", () => {
     const sources = mixedSources();
     const series = calculateValueSeries(sources, start, end);
