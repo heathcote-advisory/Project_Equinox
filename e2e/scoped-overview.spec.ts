@@ -84,7 +84,11 @@ test("canonical reporting scopes and context persist on desktop and phone", asyn
   expect(groupOptions.join(" ")).not.toContain("Custom group");
   await page.getByLabel("Reporting date", { exact: true }).fill("2026-09-01");
   await page.getByRole("button", { name: "Update overview" }).click();
-  await expect(headline).toContainText("$100.00");
+  await expect(page).toHaveURL(url => url.searchParams.get("date") === "2026-09-01");
+  // The June transfer reduces the January balance before the October mark.
+  await expect(headline).toHaveText("$60.00");
+  await expect(composition.getByLabel("Inspect recorded date")).toHaveValue("2026-06-01");
+  await expect(composition.locator(".headline-number")).toHaveText("$60.00");
   for (const key of ["owner", "group", "institution"]) expect(new URL(page.url()).searchParams.get(key)).toBe(scopeUrl.searchParams.get(key));
   await expect(underlying.getByRole("link", { name: prefix + " Source", exact: true })).toHaveAttribute("href", "/investments/" + source + "?date=2026-09-01");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
