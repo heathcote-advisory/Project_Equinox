@@ -25,7 +25,7 @@ An **investment** is the leaf-level economic account or holding whose cash flows
 - Review current gross value, investment-linked debt, and net investment value.
 - Explore value and performance over time at investment, group, portfolio, and household levels.
 - Group or filter investments by owner, asset class, account type, tax status, liquidity, institution, and custom groups.
-- Close an investment without losing its history.
+- Close an investment, change its close date, or reopen it while retaining its financial history.
 
 ## MVP scope
 

@@ -623,5 +623,57 @@ describe("PostgreSQL persistence", () => {
     expect(await service.getInvestmentMetadata(home.id, investment.id)).toMatchObject({ status: "closed", closedOn: "2026-02-02" });
     await expect(service.closeInvestment(home.id, investment.id, "2026-02-04")).rejects.toMatchObject({ code: "investment_unavailable" });
     expect(await db.select().from(investmentGroups).where(eq(investmentGroups.investmentId, investment.id))).toHaveLength(1);
+
+    const closed = await service.getInvestmentMetadata(home.id, investment.id);
+    await expect(service.updateCloseDate(other.id, investment.id, "2026-02-04")).rejects.toMatchObject({ code: "investment_unavailable" });
+    await expect(service.reopenInvestment(other.id, investment.id)).rejects.toMatchObject({ code: "investment_unavailable" });
+    await expect(service.updateCloseDate(home.id, investment.id, "2026-02-01")).rejects.toMatchObject({ code: "close_date_conflict" });
+    expect(await service.getInvestmentMetadata(home.id, investment.id)).toEqual(closed);
+
+    await service.updateCloseDate(home.id, investment.id, "2026-02-04");
+    expect(await service.getInvestmentMetadata(home.id, investment.id)).toEqual({ ...closed, closedOn: "2026-02-04" });
+    await service.updateCloseDate(home.id, investment.id, "2026-02-02");
+    expect(await service.getInvestmentMetadata(home.id, investment.id)).toEqual(closed);
+    await service.updateCloseDate(home.id, investment.id, "2026-02-04");
+    const activity = { householdId: home.id, investmentId: investment.id, kind: "contribution" as const, amount: "1" };
+    await expect(service.recordExternalAction({ ...activity, effectiveDate: "2026-02-05" })).rejects.toMatchObject({ code: "investment_unavailable" });
+    await service.recordExternalAction({ ...activity, effectiveDate: "2026-02-04" });
+    await expect(service.updateCloseDate(home.id, investment.id, "2026-02-03")).rejects.toMatchObject({ code: "close_date_conflict" });
+
+    const beforeReopening = await service.getInvestmentHistory(home.id, investment.id);
+    await service.reopenInvestment(home.id, investment.id);
+    expect(await service.getInvestmentMetadata(home.id, investment.id)).toEqual({ ...closed, status: "active", closedOn: null });
+    expect(await service.getInvestmentHistory(home.id, investment.id)).toEqual(beforeReopening);
+    await expect(service.reopenInvestment(home.id, investment.id)).rejects.toMatchObject({ code: "investment_unavailable" });
+    await expect(service.updateCloseDate(home.id, investment.id, "2026-02-05")).rejects.toMatchObject({ code: "investment_unavailable" });
+    await service.recordExternalAction({ ...activity, effectiveDate: "2026-02-05" });
+  });
+
+  it("prevents a close-date edit from passing while another request records later activity", async () => {
+    const { db } = connection!;
+    const [home] = await db.insert(households).values({ name: "Concurrent entry example" }).returning();
+    const [owner] = await db.insert(owners).values({ householdId: home.id, name: "Sample owner" }).returning();
+    const service = createPortfolioService(createPostgresPortfolioRepository(db));
+    const investment = await service.createInvestment({ householdId: home.id, name: "Example investment", ownerIds: [owner.id] });
+    await service.closeInvestment(home.id, investment.id, "2026-02-04");
+
+    await db.transaction(async (entryTransaction) => {
+      await recordValuationMark(entryTransaction, {
+        householdId: home.id, investmentId: investment.id, asOfDate: "2026-02-04", grossValue: "20",
+      });
+      // The entry stays uncommitted while a separate request attempts to shorten the cutoff.
+      await expect(db.transaction(async (dateTransaction) => {
+        await dateTransaction.execute(sql`set local lock_timeout = '500ms'`);
+        const dateService = createPortfolioService(createPostgresPortfolioRepository(dateTransaction));
+        await dateService.updateCloseDate(home.id, investment.id, "2026-02-03");
+      })).rejects.toThrow(expect.objectContaining({ cause: expect.objectContaining({ code: "55P03" }) }));
+    });
+
+    await expect(service.updateCloseDate(home.id, investment.id, "2026-02-03"))
+      .rejects.toMatchObject({ code: "close_date_conflict", field: "closedOn" });
+    expect(await service.getInvestmentMetadata(home.id, investment.id))
+      .toMatchObject({ status: "closed", closedOn: "2026-02-04" });
+    expect((await service.getInvestmentHistory(home.id, investment.id)).marks)
+      .toEqual([expect.objectContaining({ asOfDate: "2026-02-04" })]);
   });
 });

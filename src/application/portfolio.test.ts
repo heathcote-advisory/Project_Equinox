@@ -9,6 +9,8 @@ function fakeRepository() {
     getInvestmentMetadata: vi.fn(),
     getInvestmentChoices: vi.fn(),
     closeInvestment: vi.fn(async () => ({ id: "investment-a" })),
+    updateCloseDate: vi.fn(async () => ({ id: "investment-a" })),
+    reopenInvestment: vi.fn(async () => ({ id: "investment-a" })),
     deleteInvestment: vi.fn(async () => ({ id: "investment-a" })),
     recordExternalAction: vi.fn(async () => ({ id: "action-a" })),
     editExternalAction: vi.fn(async () => ({ id: "action-a" })),
@@ -38,9 +40,11 @@ describe("portfolio application service", () => {
     expect(() => service.createInvestment({ householdId: "home", name: "  ", ownerIds: ["a"] })).toThrow("invalid_name");
     expect(() => service.editInvestment({ householdId: "home", investmentId: "investment-a", name: "Sample", ownerIds: [] })).toThrow("owners_required");
     expect(() => service.closeInvestment("home", "investment-a", "2026-02-30")).toThrow("invalid_date");
+    expect(() => service.updateCloseDate("home", "investment-a", "2026-02-30")).toThrow("invalid_date");
     expect(repository.createInvestment).not.toHaveBeenCalled();
     expect(repository.editInvestment).not.toHaveBeenCalled();
     expect(repository.closeInvestment).not.toHaveBeenCalled();
+    expect(repository.updateCloseDate).not.toHaveBeenCalled();
     await service.editInvestment({ householdId: "home", investmentId: "investment-a", name: "  Renamed  ",
       ownerIds: ["a", "b", "a"], groupIds: ["group", "group"], assetClassId: null });
     expect(repository.editInvestment).toHaveBeenCalledWith({ householdId: "home", investmentId: "investment-a", name: "Renamed",

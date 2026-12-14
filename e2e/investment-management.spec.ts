@@ -10,7 +10,7 @@ async function fitsViewport(page: Page) {
   expect((await name.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 }
 
-test("create, edit, close, and permanently delete an investment", async ({ page }, testInfo) => {
+test("create, edit, close, reopen, and permanently delete an investment", async ({ page }, testInfo) => {
   await signIn(page);
   await page.goto("/investments");
   await page.getByRole("link", { name: "Add investment", exact: true }).click();
@@ -105,10 +105,38 @@ test("create, edit, close, and permanently delete an investment", async ({ page 
   await expect(page.getByLabel("Investment", { exact: true })).toHaveValue("");
 
   await page.goto(`/investments/${investmentId}/manage`);
+  await expect(page.getByLabel("Close date")).toHaveValue("2026-02-02");
+  await page.getByLabel("Close date").fill("2026-02-01");
+  await page.getByRole("button", { name: "Update close date" }).click();
+  await expect(page.getByText("The close date cannot be earlier than recorded actions or valuations.")).toBeVisible();
+  await expect(page.getByLabel("Close date")).toHaveValue("2026-02-01");
+  await page.getByLabel("Close date").fill("2026-02-04");
+  await page.getByRole("button", { name: "Update close date" }).click();
+  await expect(page.getByText("Close date updated.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Close date")).toHaveValue("2026-02-04");
+  await page.getByRole("button", { name: "Reopen investment", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm reopen" }).click();
+  await expect(page.getByText("Confirm reopening to resume recording activity.")).toBeVisible();
+  await page.getByLabel("I confirm reopening this investment.").check();
+  await page.getByRole("button", { name: "Confirm reopen" }).click();
+  await expect(page.getByText("Investment reopened. You can record new activity.")).toBeVisible();
+  expect((await readHistory()).history).toEqual(before);
+  await page.getByRole("link", { name: /Investment detail/ }).click();
+  await expect(page.getByRole("link", { name: "Add financial action" })).toBeVisible();
+  expect((await page.request.post("/api/entries", { headers: { origin }, data: { kind: "contribution", investmentId, date: "2026-02-05", amount: "1" } })).status()).toBe(200);
+
+  await page.getByRole("link", { name: "Manage investment" }).click();
+  await page.getByRole("button", { name: "Close investment", exact: true }).click();
+  await page.getByLabel("Close date").fill("2026-02-05");
+  await page.getByLabel("I confirm closure and understand that history is preserved.").check();
+  await page.getByRole("button", { name: "Confirm close" }).click();
+  await expect(page.getByText("Investment closed. History is preserved.")).toBeVisible();
+  const beforeDeletion = (await readHistory()).history;
   await page.getByRole("button", { name: "Permanently delete investment" }).click();
   await expect(page.getByText(`${name} renamed`, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cancel deletion" }).click();
-  expect((await readHistory()).history).toEqual(before);
+  expect((await readHistory()).history).toEqual(beforeDeletion);
   await page.getByRole("button", { name: "Permanently delete investment" }).click();
   await page.getByRole("button", { name: "Confirm permanent deletion" }).click();
   await expect(page.getByRole("heading", { name: "Investment permanently deleted" })).toBeVisible();

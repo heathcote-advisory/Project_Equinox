@@ -49,10 +49,11 @@ export async function POST(request: NextRequest) {
   } catch { return NextResponse.json({ formError: "Unable to read this investment." }, { status: 400 }); }
   const text = (key: string) => typeof input[key] === "string" ? input[key].trim() : "";
   const operation = text("operation");
-  if (!["create", "edit", "close", "delete"].includes(operation)) return NextResponse.json({ formError: "Choose a supported investment operation." }, { status: 400 });
+  if (!["create", "edit", "close", "updateCloseDate", "reopen", "delete"].includes(operation)) return NextResponse.json({ formError: "Choose a supported investment operation." }, { status: 400 });
   const errors: Record<string, string> = {};
   if (operation !== "create" && !text("investmentId")) errors.investmentId = "Choose an investment.";
   if (operation === "close" && input.confirmed !== true) errors.confirmed = "Confirm closure to preserve history and stop later activity.";
+  if (operation === "reopen" && input.confirmed !== true) errors.confirmed = "Confirm reopening to resume recording activity.";
   if (operation === "delete" && input.confirmed !== true) errors.confirmed = "Confirm permanent deletion.";
   if (operation === "create" || operation === "edit") {
     for (const field of ["ownerIds", "groupIds"]) {
@@ -67,6 +68,8 @@ export async function POST(request: NextRequest) {
   try {
     const result = await withEntryService(async ({ householdId, service }) => {
       if (operation === "close") return service.closeInvestment(householdId, text("investmentId"), text("closedOn"));
+      if (operation === "updateCloseDate") return service.updateCloseDate(householdId, text("investmentId"), text("closedOn"));
+      if (operation === "reopen") return service.reopenInvestment(householdId, text("investmentId"));
       if (operation === "delete") return service.deleteInvestment(householdId, text("investmentId"));
       const metadata = { householdId, name: text("name"), ownerIds: input.ownerIds as string[], groupIds: (input.groupIds ?? []) as string[],
         assetClassId: text("assetClassId") || null, accountTypeId: text("accountTypeId") || null,
