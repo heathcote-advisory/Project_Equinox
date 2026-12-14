@@ -11,7 +11,7 @@ type Database = ReturnType<typeof createDatabase>["db"];
 
 /** Associations stay separate from marks so many-to-many joins never duplicate monetary inputs. */
 export function createPostgresAnalyticsRepository(db: Database): AnalyticsRepository {
-  async function readSources(householdId: string, throughDate: string, includeActions: boolean) {
+  async function readSources(householdId: string, throughDate: string) {
     return db.transaction(async (tx) => {
       const investmentRows = await tx.select({
         id: investments.id, name: investments.name, status: investments.status, closedOn: investments.closedOn,
@@ -47,32 +47,30 @@ export function createPostgresAnalyticsRepository(db: Database): AnalyticsReposi
           liquidity: row.liquidity, institution: row.institution },
       }));
       const canonicalActions: AnalyticsAction[] = [];
-      if (includeActions) {
-        const actionRows = await tx.select({ id: actions.id, kind: actions.kind,
-          effectiveDate: actions.effectiveDate, amount: actions.amount,
-        }).from(actions).where(and(eq(actions.householdId, householdId), lte(actions.effectiveDate, throughDate)));
-        // Read both legs before selecting a reporting scope. Association joins must not multiply flows.
-        const movementRows = await tx.select({ actionId: movements.actionId, investmentId: movements.investmentId,
-          role: movements.role, direction: movements.direction, amount: movements.amount,
-        }).from(movements).innerJoin(actions, and(eq(actions.id, movements.actionId),
-          eq(actions.householdId, movements.householdId)))
-          .where(and(eq(movements.householdId, householdId), lte(actions.effectiveDate, throughDate)));
-        const legs = new Map<string, AnalyticsAction["movements"]>();
-        for (const row of movementRows) {
-          const actionLegs = legs.get(row.actionId) ?? [];
-          actionLegs.push({ investmentId: row.investmentId, amount: row.amount,
-            role: row.role as AnalyticsAction["movements"][number]["role"],
-            direction: row.direction as AnalyticsAction["movements"][number]["direction"] });
-          legs.set(row.actionId, actionLegs);
-        }
-        for (const row of actionRows) canonicalActions.push({ ...row,
-          kind: row.kind as AnalyticsAction["kind"], movements: legs.get(row.id) ?? [] });
+      const actionRows = await tx.select({ id: actions.id, kind: actions.kind,
+        effectiveDate: actions.effectiveDate, amount: actions.amount,
+      }).from(actions).where(and(eq(actions.householdId, householdId), lte(actions.effectiveDate, throughDate)));
+      // Read both legs before selecting a reporting scope. Association joins must not multiply flows.
+      const movementRows = await tx.select({ actionId: movements.actionId, investmentId: movements.investmentId,
+        role: movements.role, direction: movements.direction, amount: movements.amount,
+      }).from(movements).innerJoin(actions, and(eq(actions.id, movements.actionId),
+        eq(actions.householdId, movements.householdId)))
+        .where(and(eq(movements.householdId, householdId), lte(actions.effectiveDate, throughDate)));
+      const legs = new Map<string, AnalyticsAction["movements"]>();
+      for (const row of movementRows) {
+        const actionLegs = legs.get(row.actionId) ?? [];
+        actionLegs.push({ investmentId: row.investmentId, amount: row.amount,
+          role: row.role as AnalyticsAction["movements"][number]["role"],
+          direction: row.direction as AnalyticsAction["movements"][number]["direction"] });
+        legs.set(row.actionId, actionLegs);
       }
+      for (const row of actionRows) canonicalActions.push({ ...row,
+        kind: row.kind as AnalyticsAction["kind"], movements: legs.get(row.id) ?? [] });
       return { investments: selectedInvestments, marks, actions: canonicalActions };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
   return {
-    getSnapshotSources: (householdId, throughDate) => readSources(householdId, throughDate, false),
-    getCashFlowSources: (householdId, throughDate) => readSources(householdId, throughDate, true),
+    getSnapshotSources: readSources,
+    getCashFlowSources: readSources,
   };
 }

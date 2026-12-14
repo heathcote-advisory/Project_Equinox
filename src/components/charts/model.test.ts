@@ -11,7 +11,7 @@ describe("authoritative chart mapping", () => {
     expect(points.map((point) => point.asOfDate)).toEqual(["2021-01-01", "2022-01-01", "2023-01-01"]);
     expect(nearestPoint(points, 0.6)).toBe(1);
     expect(visiblePoints(points, endDate, "3M").map((point) => point.asOfDate)).toEqual([endDate]);
-    expect(trendData(points, "navCents").map((item) => item[1])).toEqual([750, 750, 607.8]);
+    expect(trendData(points, "navCents").map((item) => item[1])).toEqual([750, 828, 607.8]);
   });
   it("preserves negative NAV, one observation and no observations", () => {
     const series = calculateValueSeries(sources, endDate, endDate, { investmentIds: [ids.negative] });
@@ -23,7 +23,7 @@ describe("authoritative chart mapping", () => {
     for (const { value: dimension } of groupings) {
       const composition = calculateCompositionSeries(sources, startDate, endDate, dimension);
       const mapped = compositionData(composition.points);
-      for (const [index, expected] of [750, 750, 607.8].entries()) {
+      for (const [index, expected] of [750, 828, 607.8].entries()) {
         expect(mapped.segments.reduce((sum, segment) => sum + (segment.data[index][1] ?? 0), 0)).toBeCloseTo(expected);
       }
       for (const segment of mapped.segments) {

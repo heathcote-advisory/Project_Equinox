@@ -101,7 +101,7 @@ describe("EPIC 3 canonical cross-metric regressions", () => {
     expect(value.points.map((point) => point.asOfDate)).toEqual([startDate, middleDate, endDate]);
     expect(value.points.map((point) => point.totals)).toEqual([
       available({ grossValueCents: 85000n, debtCents: 10000n, navCents: 75000n }),
-      available({ grossValueCents: 85000n, debtCents: 10000n, navCents: 75000n }),
+      available({ grossValueCents: 92800n, debtCents: 10000n, navCents: 82800n }),
       available({ grossValueCents: 74780n, debtCents: 14000n, navCents: 60780n }),
     ]);
     for (const [index, point] of composition.points.entries()) {

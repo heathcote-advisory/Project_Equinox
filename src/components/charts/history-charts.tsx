@@ -44,7 +44,7 @@ function Inspector({ points, endDate, title, summary, series, controls, onPoint 
         </select>
       </label>
       <p className="metric-context">Hover or drag horizontally to inspect. Swipe vertically to scroll.
-        {" "}Steps connect recorded snapshots; no intermediate observations are generated.
+        {" "}Between valuations, gross value and NAV include cash movements after each investment’s last valuation. Debt changes at valuation dates.
         {points.length === 1 && " Only one observation is available."}</p>
       {points.some((item) => item.totals.status !== "available") &&
         <p className="chart-coverage-note">Gaps indicate incomplete totals. Choose a recorded date to inspect its coverage.</p>}
